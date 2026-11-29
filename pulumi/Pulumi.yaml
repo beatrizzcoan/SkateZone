@@ -1,12 +1,10 @@
 name: isn20262
-description: A minimal AWS Python Pulumi program
+description: SkateZone AWS infrastructure with Pulumi
 runtime:
   name: python
   options:
-    toolchain: uv
+    toolchain: pip
 config:
   pulumi:tags:
     value:
       pulumi:template: aws-python
-
-
