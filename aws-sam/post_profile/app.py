@@ -1,26 +1,28 @@
 import json
+import os
+import uuid
+import boto3
+
+dynamodb = boto3.resource('dynamodb')
+table_name = os.environ.get('TABLE_NAME', 'skatezone-users')
+table = dynamodb.Table(table_name)
 
 def lambda_handler(event, context):
-    try:
-        user_id = event.get("requestContext", {}).get("authorizer", {}).get("claims", {}).get("sub", "user_12345")
-        body = json.loads(event.get("body") or "{}")
+    body = json.loads(event.get('body') or '{}')
+    user_id = body.get('id', str(uuid.uuid4()))
 
-        updated_profile = {
-            "id": user_id,
-            "name": body.get("name", "João da Silva"),
-            "city": body.get("city", "São Paulo"),
-            "avatarUrl": body.get("avatarUrl", "https://s3.amazonaws.com/bucket/avatar.jpg"),
-            "updatedAt": "2026-10-26T20:00:00Z"
-        }
+    user_item = {
+        'id': user_id,
+        'name': body.get('name', ''),
+        'email': body.get('email', ''),
+        'stance': body.get('stance', 'goofy'),
+        'favorite_spots': body.get('favorite_spots', [])
+    }
 
-        return {
-            "statusCode": 200,
-            "headers": {"Content-Type": "application/json", "Access-Control-Allow-Origin": "*"},
-            "body": json.dumps({"message": "Perfil atualizado com sucesso.", "profile": updated_profile})
-        }
-    except Exception as e:
-        return {
-            "statusCode": 500,
-            "headers": {"Content-Type": "application/json", "Access-Control-Allow-Origin": "*"},
-            "body": json.dumps({"message": "Erro ao atualizar perfil", "error": str(e)})
-        }
+    table.put_item(Item=user_item)
+
+    return {
+        "statusCode": 200,
+        "headers": {"Content-Type": "application/json", "Access-Control-Allow-Origin": "*"},
+        "body": json.dumps(user_item)
+    }

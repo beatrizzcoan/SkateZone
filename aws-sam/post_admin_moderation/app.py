@@ -1,31 +1,31 @@
 import json
+import os
+import boto3
+
+dynamodb = boto3.resource('dynamodb')
+table_name = os.environ.get('TABLE_NAME', 'skatezone-tracks')
+table = dynamodb.Table(table_name)
 
 def lambda_handler(event, context):
-    try:
-        body = json.loads(event.get("body") or "{}")
-        item_id = body.get("itemId")
-        action = body.get("action")  # 'approve', 'edit', 'remove'
+    body = json.loads(event.get('body') or '{}')
+    track_id = body.get('track_id')
+    approved = body.get('approved', True)
 
-        if not item_id or action not in ["approve", "edit", "remove"]:
-            return {
-                "statusCode": 400,
-                "headers": {"Content-Type": "application/json", "Access-Control-Allow-Origin": "*"},
-                "body": json.dumps({"message": "itemId e ação válida ('approve', 'edit', 'remove') são obrigatórios."})
-            }
-
-        print(f"[AUDIT LOG - RF07] Moderação executada: Item {item_id} -> Ação: {action}")
-
+    if not track_id:
         return {
-            "statusCode": 200,
+            "statusCode": 400,
             "headers": {"Content-Type": "application/json", "Access-Control-Allow-Origin": "*"},
-            "body": json.dumps({
-                "message": f"Moderação '{action}' aplicada com sucesso.",
-                "itemId": item_id
-            })
+            "body": json.dumps({"message": "Campo 'track_id' é obrigatório."})
         }
-    except Exception as e:
-        return {
-            "statusCode": 500,
-            "headers": {"Content-Type": "application/json", "Access-Control-Allow-Origin": "*"},
-            "body": json.dumps({"message": "Erro ao processar moderação", "error": str(e)})
-        }
+
+    table.update_item(
+        Key={'id': track_id},
+        UpdateExpression="SET approved = :a",
+        ExpressionAttributeValues={':a': approved}
+    )
+
+    return {
+        "statusCode": 200,
+        "headers": {"Content-Type": "application/json", "Access-Control-Allow-Origin": "*"},
+        "body": json.dumps({"message": "Status de moderação atualizado."})
+    }

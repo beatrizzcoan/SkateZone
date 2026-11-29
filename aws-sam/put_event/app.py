@@ -1,35 +1,35 @@
 import json
+import os
+import boto3
+
+dynamodb = boto3.resource('dynamodb')
+table_name = os.environ.get('TABLE_NAME', 'skatezone-events')
+table = dynamodb.Table(table_name)
 
 def lambda_handler(event, context):
-    try:
-        path_parameters = event.get("pathParameters") or {}
-        event_id = path_parameters.get("id")
-        body = json.loads(event.get("body") or "{}")
+    body = json.loads(event.get('body') or '{}')
+    event_id = body.get('id')
 
-        if not event_id:
-            return {
-                "statusCode": 400,
-                "headers": {"Content-Type": "application/json", "Access-Control-Allow-Origin": "*"},
-                "body": json.dumps({"message": "ID do evento é obrigatório."})
-            }
-
-        updated_event = {
-            "id": event_id,
-            "name": body.get("name"),
-            "date": body.get("date"),
-            "location": body.get("location")
-        }
-
-        print(f"[AUDIT LOG - RF07] Evento editado: {event_id}")
-
+    if not event_id:
         return {
-            "statusCode": 200,
+            "statusCode": 400,
             "headers": {"Content-Type": "application/json", "Access-Control-Allow-Origin": "*"},
-            "body": json.dumps({"message": "Evento atualizado com sucesso.", "event": updated_event})
+            "body": json.dumps({"message": "O campo 'id' do evento é obrigatório."})
         }
-    except Exception as e:
-        return {
-            "statusCode": 500,
-            "headers": {"Content-Type": "application/json", "Access-Control-Allow-Origin": "*"},
-            "body": json.dumps({"message": "Erro ao editar evento", "error": str(e)})
+
+    table.update_item(
+        Key={'id': event_id},
+        UpdateExpression="SET title = :t, description = :d, #dt = :date",
+        ExpressionAttributeNames={'#dt': 'date'},
+        ExpressionAttributeValues={
+            ':t': body.get('title', ''),
+            ':d': body.get('description', ''),
+            ':date': body.get('date', '')
         }
+    )
+
+    return {
+        "statusCode": 200,
+        "headers": {"Content-Type": "application/json", "Access-Control-Allow-Origin": "*"},
+        "body": json.dumps({"message": "Evento atualizado com sucesso."})
+    }

@@ -1,40 +1,35 @@
 import json
+import os
 import uuid
+import boto3
+
+dynamodb = boto3.resource('dynamodb')
+table_name = os.environ.get('TABLE_NAME', 'skatezone-events')
+table = dynamodb.Table(table_name)
 
 def lambda_handler(event, context):
-    try:
-        body = json.loads(event.get("body") or "{}")
-
-        name = body.get("name")
-        date = body.get("date")
-        location = body.get("location")
-
-        if not name or not date or not location:
-            return {
-                "statusCode": 400,
-                "headers": {"Content-Type": "application/json", "Access-Control-Allow-Origin": "*"},
-                "body": json.dumps({"message": "Campos obrigatórios: name, date e location."})
-            }
-
-        new_event = {
-            "id": f"evt_{uuid.uuid4().hex[:8]}",
-            "name": name,
-            "date": date,
-            "location": location,
-            "description": body.get("description", ""),
-            "category": body.get("category", "geral")
-        }
-
-        print(f"[AUDIT LOG - RF07] Evento cadastrado: {new_event['id']}")
-
+    body = json.loads(event.get('body') or '{}')
+    
+    if not body.get('title'):
         return {
-            "statusCode": 201,
+            "statusCode": 400,
             "headers": {"Content-Type": "application/json", "Access-Control-Allow-Origin": "*"},
-            "body": json.dumps({"message": "Evento criado com sucesso.", "event": new_event})
+            "body": json.dumps({"message": "O campo 'title' é obrigatório."})
         }
-    except Exception as e:
-        return {
-            "statusCode": 500,
-            "headers": {"Content-Type": "application/json", "Access-Control-Allow-Origin": "*"},
-            "body": json.dumps({"message": "Erro ao cadastrar evento", "error": str(e)})
-        }
+
+    event_item = {
+        'id': str(uuid.uuid4()),
+        'title': body.get('title'),
+        'description': body.get('description', ''),
+        'date': body.get('date', ''),
+        'track_id': body.get('track_id', ''),
+        'interested_users': []
+    }
+
+    table.put_item(Item=event_item)
+
+    return {
+        "statusCode": 201,
+        "headers": {"Content-Type": "application/json", "Access-Control-Allow-Origin": "*"},
+        "body": json.dumps(event_item)
+    }

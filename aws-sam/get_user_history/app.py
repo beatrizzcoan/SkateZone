@@ -1,24 +1,27 @@
 import json
+import os
+import boto3
+
+dynamodb = boto3.resource('dynamodb')
+table_name = os.environ.get('TABLE_NAME', 'skatezone-users')
+table = dynamodb.Table(table_name)
 
 def lambda_handler(event, context):
-    try:
-        user_id = event.get("requestContext", {}).get("authorizer", {}).get("claims", {}).get("sub", "user_12345")
+    query_params = event.get('queryStringParameters') or {}
+    user_id = query_params.get('id')
 
-        user_history = {
-            "userId": user_id,
-            "interestedEvents": [{"id": "evt_1", "name": "Campeonato Regional"}],
-            "createdTracks": [{"id": "track_1", "name": "Pista Central Skatepark"}],
-            "ratings": [{"trackId": "track_2", "score": 5}]
+    if not user_id:
+        return {
+            "statusCode": 400,
+            "headers": {"Content-Type": "application/json", "Access-Control-Allow-Origin": "*"},
+            "body": json.dumps({"message": "Parâmetro 'id' do usuário é obrigatório."})
         }
 
-        return {
-            "statusCode": 200,
-            "headers": {"Content-Type": "application/json", "Access-Control-Allow-Origin": "*"},
-            "body": json.dumps(user_history)
-        }
-    except Exception as e:
-        return {
-            "statusCode": 500,
-            "headers": {"Content-Type": "application/json", "Access-Control-Allow-Origin": "*"},
-            "body": json.dumps({"message": "Erro ao carregar histórico", "error": str(e)})
-        }
+    response = table.get_item(Key={'id': user_id})
+    user = response.get('Item', {})
+
+    return {
+        "statusCode": 200,
+        "headers": {"Content-Type": "application/json", "Access-Control-Allow-Origin": "*"},
+        "body": json.dumps({"history": user.get('history', [])})
+    }

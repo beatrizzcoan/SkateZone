@@ -1,43 +1,37 @@
 import json
+import os
 import uuid
+import boto3
+
+dynamodb = boto3.resource('dynamodb')
+table_name = os.environ.get('TABLE_NAME', 'skatezone-tracks')
+table = dynamodb.Table(table_name)
 
 def lambda_handler(event, context):
-    try:
-        user_id = event.get("requestContext", {}).get("authorizer", {}).get("claims", {}).get("sub", "user_12345")
-        body = json.loads(event.get("body") or "{}")
-
-        name = body.get("name")
-        address = body.get("address")
-        lat = body.get("lat")
-        lng = body.get("lng")
-
-        if not name or not address or lat is None or lng is None:
-            return {
-                "statusCode": 400,
-                "headers": {"Content-Type": "application/json", "Access-Control-Allow-Origin": "*"},
-                "body": json.dumps({"message": "Campos obrigatórios: name, address, lat, lng."})
-            }
-
-        new_track = {
-            "id": f"track_{uuid.uuid4().hex[:8]}",
-            "name": name,
-            "address": address,
-            "type": body.get("type", "Geral"),
-            "lat": lat,
-            "lng": lng,
-            "createdBy": user_id
-        }
-
-        print(f"[AUDIT LOG - RF07] Pista cadastrada: {new_track['id']} por {user_id}")
-
+    body = json.loads(event.get('body') or '{}')
+    
+    if not body.get('name'):
         return {
-            "statusCode": 201,
+            "statusCode": 400,
             "headers": {"Content-Type": "application/json", "Access-Control-Allow-Origin": "*"},
-            "body": json.dumps({"message": "Pista cadastrada com sucesso.", "track": new_track})
+            "body": json.dumps({"message": "O campo 'name' é obrigatório."})
         }
-    except Exception as e:
-        return {
-            "statusCode": 500,
-            "headers": {"Content-Type": "application/json", "Access-Control-Allow-Origin": "*"},
-            "body": json.dumps({"message": "Erro ao cadastrar pista", "error": str(e)})
-        }
+
+    track_item = {
+        'id': str(uuid.uuid4()),
+        'name': body.get('name'),
+        'description': body.get('description', ''),
+        'latitude': str(body.get('latitude', '')),
+        'longitude': str(body.get('longitude', '')),
+        'obstacles': body.get('obstacles', []),
+        'photos': body.get('photos', []),
+        'ratings': []
+    }
+
+    table.put_item(Item=track_item)
+
+    return {
+        "statusCode": 201,
+        "headers": {"Content-Type": "application/json", "Access-Control-Allow-Origin": "*"},
+        "body": json.dumps(track_item)
+    }

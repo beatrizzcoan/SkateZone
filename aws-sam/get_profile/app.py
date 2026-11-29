@@ -1,25 +1,34 @@
 import json
+import os
+import boto3
+
+dynamodb = boto3.resource('dynamodb')
+table_name = os.environ.get('TABLE_NAME', 'skatezone-users')
+table = dynamodb.Table(table_name)
 
 def lambda_handler(event, context):
-    try:
-        user_id = event.get("requestContext", {}).get("authorizer", {}).get("claims", {}).get("sub", "user_12345")
+    query_params = event.get('queryStringParameters') or {}
+    user_id = query_params.get('id')
 
-        profile_data = {
-            "id": user_id,
-            "name": "João da Silva",
-            "email": "joao@exemplo.com",
-            "city": "São Paulo",
-            "avatarUrl": "https://s3.amazonaws.com/bucket/avatar.jpg"
+    if not user_id:
+        return {
+            "statusCode": 400,
+            "headers": {"Content-Type": "application/json", "Access-Control-Allow-Origin": "*"},
+            "body": json.dumps({"message": "Parâmetro 'id' é obrigatório."})
         }
 
+    response = table.get_item(Key={'id': user_id})
+    user = response.get('Item')
+
+    if not user:
         return {
-            "statusCode": 200,
+            "statusCode": 404,
             "headers": {"Content-Type": "application/json", "Access-Control-Allow-Origin": "*"},
-            "body": json.dumps(profile_data)
+            "body": json.dumps({"message": "Perfil não encontrado."})
         }
-    except Exception as e:
-        return {
-            "statusCode": 500,
-            "headers": {"Content-Type": "application/json", "Access-Control-Allow-Origin": "*"},
-            "body": json.dumps({"message": "Erro ao carregar perfil", "error": str(e)})
-        }
+
+    return {
+        "statusCode": 200,
+        "headers": {"Content-Type": "application/json", "Access-Control-Allow-Origin": "*"},
+        "body": json.dumps(user)
+    }

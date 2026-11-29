@@ -1,20 +1,16 @@
 import json
+import os
+import boto3
+
+dynamodb = boto3.resource('dynamodb')
+table_name = os.environ.get('TABLE_NAME', 'skatezone-tracks')
+table = dynamodb.Table(table_name)
 
 def lambda_handler(event, context):
-    try:
-        pending_items = [
-            {"id": "mod_1", "type": "photo", "targetId": "track_1", "reason": "Imagem sinalizada"},
-            {"id": "mod_2", "type": "comment", "targetId": "track_2", "reason": "Linguagem imprópria"}
-        ]
-
-        return {
-            "statusCode": 200,
-            "headers": {"Content-Type": "application/json", "Access-Control-Allow-Origin": "*"},
-            "body": json.dumps({"pendingItems": pending_items, "count": len(pending_items)})
-        }
-    except Exception as e:
-        return {
-            "statusCode": 500,
-            "headers": {"Content-Type": "application/json", "Access-Control-Allow-Origin": "*"},
-            "body": json.dumps({"message": "Erro ao listar moderação", "error": str(e)})
-        }
+    response = table.scan(FilterExpression="attribute_not_exists(approved) OR approved = :false", ExpressionAttributeValues={':false': False})
+    
+    return {
+        "statusCode": 200,
+        "headers": {"Content-Type": "application/json", "Access-Control-Allow-Origin": "*"},
+        "body": json.dumps(response.get('Items', []))
+    }

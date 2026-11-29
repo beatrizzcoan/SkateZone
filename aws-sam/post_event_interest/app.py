@@ -1,32 +1,31 @@
 import json
+import os
+import boto3
+
+dynamodb = boto3.resource('dynamodb')
+table_name = os.environ.get('TABLE_NAME', 'skatezone-events')
+table = dynamodb.Table(table_name)
 
 def lambda_handler(event, context):
-    try:
-        user_id = event.get("requestContext", {}).get("authorizer", {}).get("claims", {}).get("sub", "user_12345")
-        path_parameters = event.get("pathParameters") or {}
-        event_id = path_parameters.get("id")
+    body = json.loads(event.get('body') or '{}')
+    event_id = body.get('event_id')
+    user_id = body.get('user_id')
 
-        if not event_id:
-            return {
-                "statusCode": 400,
-                "headers": {"Content-Type": "application/json", "Access-Control-Allow-Origin": "*"},
-                "body": json.dumps({"message": "ID do evento é obrigatório."})
-            }
-
-        print(f"[INTEREST LOG] Usuário {user_id} marcou interesse no evento {event_id}")
-
+    if not event_id or not user_id:
         return {
-            "statusCode": 200,
+            "statusCode": 400,
             "headers": {"Content-Type": "application/json", "Access-Control-Allow-Origin": "*"},
-            "body": json.dumps({
-                "message": "Interesse registrado com sucesso.",
-                "eventId": event_id,
-                "userId": user_id
-            })
+            "body": json.dumps({"message": "Campos 'event_id' e 'user_id' são obrigatórios."})
         }
-    except Exception as e:
-        return {
-            "statusCode": 500,
-            "headers": {"Content-Type": "application/json", "Access-Control-Allow-Origin": "*"},
-            "body": json.dumps({"message": "Erro ao registrar interesse", "error": str(e)})
-        }
+
+    table.update_item(
+        Key={'id': event_id},
+        UpdateExpression="SET interested_users = list_append(if_not_exists(interested_users, :empty), :u)",
+        ExpressionAttributeValues={':u': [user_id], ':empty': []}
+    )
+
+    return {
+        "statusCode": 200,
+        "headers": {"Content-Type": "application/json", "Access-Control-Allow-Origin": "*"},
+        "body": json.dumps({"message": "Interesse registrado."})
+    }
