@@ -4,6 +4,11 @@ Parameters:
     Default: ""
 
 Globals:
+  Api:
+    Cors:
+      AllowMethods: "'*'"
+      AllowHeaders: "'Content-Type,Authorization'"
+      AllowOrigin: "'*'"
   Function:
     Timeout: 30
     MemorySize: 256
@@ -12,11 +17,13 @@ Globals:
       - x86_64
     Environment:
       Variables:
-        DYNAMODB_ENDPOINT: !Ref DYNAMODB_ENDPOINT
+        DYNAMODB_ENDPOINT: ""
         AWS_REGION: sa-east-1
+        AWS_DEFAULT_REGION: sa-east-1
+        AWS_ACCESS_KEY_ID: ""
+        AWS_SECRET_ACCESS_KEY: ""
 
 Resources:
-
   # =========================================================================
   # UC01 — Autenticar-se no sistema
   # =========================================================================
@@ -26,20 +33,15 @@ Resources:
       CodeUri: login/
       Handler: app.handler
       Runtime: nodejs24.x
-      FunctionUrlConfig:
-        AuthType: NONE
-        Cors:
-          AllowOrigins:
-            - "*"
-          AllowHeaders:
-            - "Content-Type"
-            - "Authorization"
-          AllowMethods:
-            - "POST"
-            - "OPTIONS"
       Environment:
         Variables:
           TABLE_NAME: users
+      Events:
+        LoginPost:
+          Type: Api
+          Properties:
+            Path: /login
+            Method: post
 
   # =========================================================================
   # UC02 — Gerenciar perfil
@@ -49,40 +51,30 @@ Resources:
     Properties:
       CodeUri: get_profile/
       Handler: app.lambda_handler
-      FunctionUrlConfig:
-        AuthType: NONE
-        Cors:
-          AllowOrigins:
-            - "*"
-          AllowHeaders:
-            - "Content-Type"
-            - "Authorization"
-          AllowMethods:
-            - "GET"
-            - "OPTIONS"
       Environment:
         Variables:
           TABLE_NAME: users
+      Events:
+        GetProfile:
+          Type: Api
+          Properties:
+            Path: /profile
+            Method: get
 
   UpdateProfileFunction:
     Type: AWS::Serverless::Function
     Properties:
       CodeUri: post_profile/
       Handler: app.lambda_handler
-      FunctionUrlConfig:
-        AuthType: NONE
-        Cors:
-          AllowOrigins:
-            - "*"
-          AllowHeaders:
-            - "Content-Type"
-            - "Authorization"
-          AllowMethods:
-            - "POST"
-            - "OPTIONS"
       Environment:
         Variables:
           TABLE_NAME: users
+      Events:
+        PostProfile:
+          Type: Api
+          Properties:
+            Path: /profile
+            Method: post
 
   # =========================================================================
   # UC03 e UC04 — Consultar e filtrar agenda
@@ -92,20 +84,15 @@ Resources:
     Properties:
       CodeUri: get_events/
       Handler: app.lambda_handler
-      FunctionUrlConfig:
-        AuthType: NONE
-        Cors:
-          AllowOrigins:
-            - "*"
-          AllowHeaders:
-            - "Content-Type"
-            - "Authorization"
-          AllowMethods:
-            - "GET"
-            - "OPTIONS"
       Environment:
         Variables:
           TABLE_NAME: events
+      Events:
+        GetEvents:
+          Type: Api
+          Properties:
+            Path: /events
+            Method: get
 
   # =========================================================================
   # UC05 — Cadastrar evento
@@ -115,20 +102,15 @@ Resources:
     Properties:
       CodeUri: post_event/
       Handler: app.lambda_handler
-      FunctionUrlConfig:
-        AuthType: NONE
-        Cors:
-          AllowOrigins:
-            - "*"
-          AllowHeaders:
-            - "Content-Type"
-            - "Authorization"
-          AllowMethods:
-            - "POST"
-            - "OPTIONS"
       Environment:
         Variables:
           TABLE_NAME: events
+      Events:
+        PostEvent:
+          Type: Api
+          Properties:
+            Path: /events
+            Method: post
 
   # =========================================================================
   # UC06 — Editar / Remover evento
@@ -138,40 +120,30 @@ Resources:
     Properties:
       CodeUri: put_event/
       Handler: app.lambda_handler
-      FunctionUrlConfig:
-        AuthType: NONE
-        Cors:
-          AllowOrigins:
-            - "*"
-          AllowHeaders:
-            - "Content-Type"
-            - "Authorization"
-          AllowMethods:
-            - "PUT"
-            - "OPTIONS"
       Environment:
         Variables:
           TABLE_NAME: events
+      Events:
+        PutEvent:
+          Type: Api
+          Properties:
+            Path: /events/{id}
+            Method: put
 
   DeleteEventFunction:
     Type: AWS::Serverless::Function
     Properties:
       CodeUri: delete_event/
       Handler: app.lambda_handler
-      FunctionUrlConfig:
-        AuthType: NONE
-        Cors:
-          AllowOrigins:
-            - "*"
-          AllowHeaders:
-            - "Content-Type"
-            - "Authorization"
-          AllowMethods:
-            - "DELETE"
-            - "OPTIONS"
       Environment:
         Variables:
           TABLE_NAME: events
+      Events:
+        DeleteEvent:
+          Type: Api
+          Properties:
+            Path: /events/{id}
+            Method: delete
 
   # =========================================================================
   # UC07 — Marcar interesse em evento
@@ -181,20 +153,15 @@ Resources:
     Properties:
       CodeUri: post_event_interest/
       Handler: app.lambda_handler
-      FunctionUrlConfig:
-        AuthType: NONE
-        Cors:
-          AllowOrigins:
-            - "*"
-          AllowHeaders:
-            - "Content-Type"
-            - "Authorization"
-          AllowMethods:
-            - "POST"
-            - "OPTIONS"
       Environment:
         Variables:
           TABLE_NAME: event_interests
+      Events:
+        PostEventInterest:
+          Type: Api
+          Properties:
+            Path: /events/{id}/interest
+            Method: post
 
   # =========================================================================
   # UC08 — Receber notificação de evento (Agendamento Cron)
@@ -204,15 +171,15 @@ Resources:
     Properties:
       CodeUri: send_notifications/
       Handler: app.lambda_handler
+      Environment:
+        Variables:
+          TABLE_NAME: notifications
       Events:
         CronSchedule:
           Type: Schedule
           Properties:
             Schedule: rate(1 hour)
             Enabled: true
-      Environment:
-        Variables:
-          TABLE_NAME: notifications
 
   # =========================================================================
   # UC09 e UC10 — Visualizar mapa e buscar pistas próximas
@@ -222,40 +189,30 @@ Resources:
     Properties:
       CodeUri: get_tracks/
       Handler: app.lambda_handler
-      FunctionUrlConfig:
-        AuthType: NONE
-        Cors:
-          AllowOrigins:
-            - "*"
-          AllowHeaders:
-            - "Content-Type"
-            - "Authorization"
-          AllowMethods:
-            - "GET"
-            - "OPTIONS"
       Environment:
         Variables:
           TABLE_NAME: tracks
+      Events:
+        GetTracks:
+          Type: Api
+          Properties:
+            Path: /tracks
+            Method: get
 
   GetNearbyTracksFunction:
     Type: AWS::Serverless::Function
     Properties:
       CodeUri: get_nearby_tracks/
       Handler: app.lambda_handler
-      FunctionUrlConfig:
-        AuthType: NONE
-        Cors:
-          AllowOrigins:
-            - "*"
-          AllowHeaders:
-            - "Content-Type"
-            - "Authorization"
-          AllowMethods:
-            - "GET"
-            - "OPTIONS"
       Environment:
         Variables:
           TABLE_NAME: tracks
+      Events:
+        GetNearbyTracks:
+          Type: Api
+          Properties:
+            Path: /tracks/nearby
+            Method: get
 
   # =========================================================================
   # UC11 — Cadastrar pista
@@ -265,20 +222,15 @@ Resources:
     Properties:
       CodeUri: post_track/
       Handler: app.lambda_handler
-      FunctionUrlConfig:
-        AuthType: NONE
-        Cors:
-          AllowOrigins:
-            - "*"
-          AllowHeaders:
-            - "Content-Type"
-            - "Authorization"
-          AllowMethods:
-            - "POST"
-            - "OPTIONS"
       Environment:
         Variables:
           TABLE_NAME: tracks
+      Events:
+        PostTrack:
+          Type: Api
+          Properties:
+            Path: /tracks
+            Method: post
 
   # =========================================================================
   # UC12 — Avaliar pista
@@ -288,20 +240,15 @@ Resources:
     Properties:
       CodeUri: post_track_rating/
       Handler: app.lambda_handler
-      FunctionUrlConfig:
-        AuthType: NONE
-        Cors:
-          AllowOrigins:
-            - "*"
-          AllowHeaders:
-            - "Content-Type"
-            - "Authorization"
-          AllowMethods:
-            - "POST"
-            - "OPTIONS"
       Environment:
         Variables:
           TABLE_NAME: track_ratings
+      Events:
+        PostTrackRating:
+          Type: Api
+          Properties:
+            Path: /tracks/{id}/ratings
+            Method: post
 
   # =========================================================================
   # UC13 — Enviar foto da pista
@@ -311,20 +258,15 @@ Resources:
     Properties:
       CodeUri: post_track_photo/
       Handler: app.lambda_handler
-      FunctionUrlConfig:
-        AuthType: NONE
-        Cors:
-          AllowOrigins:
-            - "*"
-          AllowHeaders:
-            - "Content-Type"
-            - "Authorization"
-          AllowMethods:
-            - "POST"
-            - "OPTIONS"
       Environment:
         Variables:
           TABLE_NAME: track_photos
+      Events:
+        PostTrackPhoto:
+          Type: Api
+          Properties:
+            Path: /tracks/{id}/photos
+            Method: post
 
   # =========================================================================
   # UC14 — Visualizar detalhes da pista
@@ -334,20 +276,15 @@ Resources:
     Properties:
       CodeUri: get_track_details/
       Handler: app.lambda_handler
-      FunctionUrlConfig:
-        AuthType: NONE
-        Cors:
-          AllowOrigins:
-            - "*"
-          AllowHeaders:
-            - "Content-Type"
-            - "Authorization"
-          AllowMethods:
-            - "GET"
-            - "OPTIONS"
       Environment:
         Variables:
           TABLE_NAME: tracks
+      Events:
+        GetTrackDetails:
+          Type: Api
+          Properties:
+            Path: /tracks/{id}
+            Method: get
 
   # =========================================================================
   # UC15 — Visualizar histórico pessoal
@@ -357,20 +294,15 @@ Resources:
     Properties:
       CodeUri: get_user_history/
       Handler: app.lambda_handler
-      FunctionUrlConfig:
-        AuthType: NONE
-        Cors:
-          AllowOrigins:
-            - "*"
-          AllowHeaders:
-            - "Content-Type"
-            - "Authorization"
-          AllowMethods:
-            - "GET"
-            - "OPTIONS"
       Environment:
         Variables:
           TABLE_NAME: users
+      Events:
+        GetUserHistory:
+          Type: Api
+          Properties:
+            Path: /users/history
+            Method: get
 
   # =========================================================================
   # UC16 — Moderar conteúdo
@@ -380,37 +312,27 @@ Resources:
     Properties:
       CodeUri: get_admin_moderation/
       Handler: app.lambda_handler
-      FunctionUrlConfig:
-        AuthType: NONE
-        Cors:
-          AllowOrigins:
-            - "*"
-          AllowHeaders:
-            - "Content-Type"
-            - "Authorization"
-          AllowMethods:
-            - "GET"
-            - "OPTIONS"
       Environment:
         Variables:
           TABLE_NAME: moderation
+      Events:
+        GetModerationItems:
+          Type: Api
+          Properties:
+            Path: /admin/moderation
+            Method: get
 
   ModerateContentFunction:
     Type: AWS::Serverless::Function
     Properties:
       CodeUri: post_admin_moderation/
       Handler: app.lambda_handler
-      FunctionUrlConfig:
-        AuthType: NONE
-        Cors:
-          AllowOrigins:
-            - "*"
-          AllowHeaders:
-            - "Content-Type"
-            - "Authorization"
-          AllowMethods:
-            - "POST"
-            - "OPTIONS"
       Environment:
         Variables:
           TABLE_NAME: moderation
+      Events:
+        PostModeration:
+          Type: Api
+          Properties:
+            Path: /admin/moderation
+            Method: post
