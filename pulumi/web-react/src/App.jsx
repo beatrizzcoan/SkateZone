@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from "react";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
+import { GoogleLogin } from "@react-oauth/google";
 import "./App.css";
 
 const DEFAULT_LAT = -27.5956;
@@ -19,9 +20,59 @@ export default function App() {
   const [statusMsg, setStatusMsg] = useState("");
   const [loading, setLoading] = useState(false);
 
-  // Em produção via CloudFront, rotas /tracks* e /events* apontam para a mesma origem ("").
-  // Em teste local apontando direto para o SAM API, defina VITE_API_BASE_URL=http://127.0.0.1:3000
+  // Ator Atual: 'Visitante' (null) ou 'Usuário'/'Administrador'
+  const [user, setUser] = useState(() => {
+    const savedUser = localStorage.getItem("skatezone_user");
+    return savedUser ? JSON.parse(savedUser) : null;
+  });
+
   const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL || "").replace(/\/$/, "");
+
+  // Actor External Provider (UC01 / RF03)
+  const handleGoogleSuccess = async (credentialResponse) => {
+    try {
+      const res = await fetch(`${API_BASE_URL}/login`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ credential: credentialResponse.credential }),
+      });
+
+      const data = await res.json();
+      if (res.ok) {
+        setUser(data.user);
+        localStorage.setItem("skatezone_user", JSON.stringify(data.user));
+        localStorage.setItem("skatezone_token", data.token);
+        setStatusMsg("");
+      } else {
+        setStatusMsg(`Erro na autenticação: ${data.message}`);
+      }
+    } catch (err) {
+      setStatusMsg(`Falha na conexão com o login: ${err.message}`);
+    }
+  };
+
+  const handleLogout = () => {
+    setUser(null);
+    localStorage.removeItem("skatezone_user");
+    localStorage.removeItem("skatezone_token");
+  };
+
+  // Actor Support: Sistema de Notificação (UC08 / RF06)
+  const handleTriggerNotification = async (eventId) => {
+    try {
+      const res = await fetch(`${API_BASE_URL}/notifications`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ target: "interested_users", eventId }),
+      });
+      const data = await res.json();
+      if (res.ok) {
+        alert(`Sistema de Notificação: ${data.message}`);
+      }
+    } catch (err) {
+      alert("Falha ao disparar sistema de notificação.");
+    }
+  };
 
   const renderTrackMarkers = (trackList) => {
     const layer = markersLayerRef.current;
@@ -131,7 +182,53 @@ export default function App() {
           <h1>SkateZone</h1>
           <p>Pistas, sessões e eventos de skate — Grande Florianópolis e além</p>
         </div>
-        <span className="badge">{tracks.length} pistas no mapa</span>
+
+        <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
+          <span className="badge">{tracks.length} pistas no mapa</span>
+
+          {/* Renderização condicional baseada nos Atores */}
+          {user ? (
+            <div className="user-profile" style={{ display: "flex", alignItems: "center", gap: "10px" }}>
+              {user.picture && (
+                <img
+                  src={user.picture}
+                  alt={user.name}
+                  style={{ width: "32px", height: "32px", borderRadius: "50%" }}
+                />
+              )}
+              <div style={{ display: "flex", flexDirection: "column" }}>
+                <span style={{ fontWeight: "bold", fontSize: "14px" }}>{user.name}</span>
+                <span className="muted" style={{ fontSize: "11px", textTransform: "capitalize" }}>
+                  Ator: {user.role === "admin" ? "Administrador" : "Usuário"}
+                </span>
+              </div>
+
+              {/* Ação exclusiva de Administrador */}
+              {user.role === "admin" && (
+                <span style={{ background: "#e74c3c", color: "#fff", padding: "2px 6px", borderRadius: "4px", fontSize: "10px" }}>
+                  Painel Admin
+                </span>
+              )}
+
+              <button
+                type="button"
+                onClick={handleLogout}
+                style={{ padding: "4px 8px", fontSize: "12px", cursor: "pointer" }}
+              >
+                Sair
+              </button>
+            </div>
+          ) : (
+            <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+              <span className="muted" style={{ fontSize: "12px" }}>Ator: Visitante</span>
+              {/* Provedor de Autenticação Externo */}
+              <GoogleLogin
+                onSuccess={handleGoogleSuccess}
+                onError={() => setStatusMsg("Falha na autenticação via Google")}
+              />
+            </div>
+          )}
+        </div>
       </header>
 
       <div id="skatezone-map" className="skatezone-map"></div>
@@ -224,6 +321,15 @@ export default function App() {
                         <p className="item-desc">{ev.description || ev.descricao}</p>
                       )}
                     </div>
+
+                    {/* Botão para simular Sistema de Notificação */}
+                    <button
+                      type="button"
+                      onClick={() => handleTriggerNotification(ev.id)}
+                      style={{ fontSize: "11px", padding: "4px 6px" }}
+                    >
+                      Notificar Interessados
+                    </button>
                   </li>
                 ))}
               </ul>
