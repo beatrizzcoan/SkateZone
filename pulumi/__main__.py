@@ -134,29 +134,68 @@ def create_route_function(resource_name, method, path, code_path, env_vars, runt
 
     return fn
 
+# --- Mapeamento das 18 Funções Lambda (aws-sam) ---
 
+# 1. Pistas (Tracks)
 get_tracks_fn = create_route_function(
-    "skatezone-get-tracks",
-    "GET",
-    "/tracks",
-    "../aws-sam/get_tracks",
-    {"TABLE_NAME": tracks_table.name},
+    "skatezone-get-tracks", "GET", "/tracks", "../aws-sam/get_tracks", {"TABLE_NAME": tracks_table.name}
 )
-
 get_nearby_tracks_fn = create_route_function(
-    "skatezone-get-nearby-tracks",
-    "GET",
-    "/tracks/nearby",
-    "../aws-sam/get_nearby_tracks",
-    {"TABLE_NAME": tracks_table.name},
+    "skatezone-get-nearby-tracks", "GET", "/tracks/nearby", "../aws-sam/get_nearby_tracks", {"TABLE_NAME": tracks_table.name}
+)
+get_track_details_fn = create_route_function(
+    "skatezone-get-track-details", "GET", "/tracks/details", "../aws-sam/get_track_details", {"TABLE_NAME": tracks_table.name}
+)
+post_track_fn = create_route_function(
+    "skatezone-post-track", "POST", "/tracks", "../aws-sam/post_track", {"TABLE_NAME": tracks_table.name}
+)
+post_track_photo_fn = create_route_function(
+    "skatezone-post-track-photo", "POST", "/tracks/photo", "../aws-sam/post_track_photo", {"TABLE_NAME": tracks_table.name}
+)
+post_track_rating_fn = create_route_function(
+    "skatezone-post-track-rating", "POST", "/tracks/rating", "../aws-sam/post_track_rating", {"TABLE_NAME": tracks_table.name}
 )
 
+# 2. Eventos (Events)
 get_events_fn = create_route_function(
-    "skatezone-get-events",
-    "GET",
-    "/events",
-    "../aws-sam/get_events",
-    {"TABLE_NAME": events_table.name},
+    "skatezone-get-events", "GET", "/events", "../aws-sam/get_events", {"TABLE_NAME": events_table.name}
+)
+post_event_fn = create_route_function(
+    "skatezone-post-event", "POST", "/events", "../aws-sam/post_event", {"TABLE_NAME": events_table.name}
+)
+put_event_fn = create_route_function(
+    "skatezone-put-event", "PUT", "/events", "../aws-sam/put_event", {"TABLE_NAME": events_table.name}
+)
+delete_event_fn = create_route_function(
+    "skatezone-delete-event", "DELETE", "/events", "../aws-sam/delete_event", {"TABLE_NAME": events_table.name}
+)
+post_event_interest_fn = create_route_function(
+    "skatezone-post-event-interest", "POST", "/events/interest", "../aws-sam/post_event_interest", {"TABLE_NAME": events_table.name}
+)
+
+# 3. Autenticação e Usuários (Users / Profile)
+login_fn = create_route_function(
+    "skatezone-login", "POST", "/login", "../aws-sam/login", {"TABLE_NAME": users_table.name}
+)
+get_profile_fn = create_route_function(
+    "skatezone-get-profile", "GET", "/profile", "../aws-sam/get_profile", {"TABLE_NAME": users_table.name}
+)
+post_profile_fn = create_route_function(
+    "skatezone-post-profile", "POST", "/profile", "../aws-sam/post_profile", {"TABLE_NAME": users_table.name}
+)
+get_user_history_fn = create_route_function(
+    "skatezone-get-user-history", "GET", "/user/history", "../aws-sam/get_user_history", {"TABLE_NAME": users_table.name}
+)
+
+# 4. Moderação e Notificações (Admin / Notifications)
+get_admin_moderation_fn = create_route_function(
+    "skatezone-get-admin-moderation", "GET", "/admin/moderation", "../aws-sam/get_admin_moderation", {"TABLE_NAME": tracks_table.name}
+)
+post_admin_moderation_fn = create_route_function(
+    "skatezone-post-admin-moderation", "POST", "/admin/moderation", "../aws-sam/post_admin_moderation", {"TABLE_NAME": tracks_table.name}
+)
+send_notifications_fn = create_route_function(
+    "skatezone-send-notifications", "POST", "/notifications", "../aws-sam/send_notifications", {"TABLE_NAME": users_table.name}
 )
 
 # --- S3 Bucket + CloudFront for Static Web ---
@@ -259,11 +298,30 @@ if is_prod and domain:
         minimum_protocol_version="TLSv1.2_2021",
     )
 
-# --- Definição das variáveis de domínio para o CloudFront ---
 api_hostname = api.api_endpoint.apply(lambda e: e.replace("https://", "").split("/")[0])
 s3_domain = web_bucket.bucket_regional_domain_name
 
-# --- CloudFront Distribution ---
+def create_api_cache_behavior(path_pattern):
+    return aws.cloudfront.DistributionOrderedCacheBehaviorArgs(
+        path_pattern=path_pattern,
+        target_origin_id="api",
+        viewer_protocol_policy="redirect-to-https",
+        allowed_methods=["GET", "HEAD", "OPTIONS", "PUT", "POST", "PATCH", "DELETE"],
+        cached_methods=["GET", "HEAD"],
+        min_ttl=0,
+        default_ttl=0,
+        max_ttl=0,
+        forwarded_values=aws.cloudfront.DistributionOrderedCacheBehaviorForwardedValuesArgs(
+            query_string=True,
+            headers=["Authorization", "Accept", "Content-Type"],
+            cookies=aws.cloudfront.DistributionOrderedCacheBehaviorForwardedValuesCookiesArgs(
+                forward="all"
+            ),
+        ),
+    )
+
+api_patterns = ["/tracks*", "/events*", "/login*", "/profile*", "/user*", "/admin*", "/notifications*"]
+
 distribution = aws.cloudfront.Distribution(
     "skatezone-cdn",
     enabled=True,
@@ -302,42 +360,7 @@ distribution = aws.cloudfront.Distribution(
             ),
         ),
     ),
-    ordered_cache_behaviors=[
-        aws.cloudfront.DistributionOrderedCacheBehaviorArgs(
-            path_pattern="/tracks*",
-            target_origin_id="api",
-            viewer_protocol_policy="redirect-to-https",
-            allowed_methods=["GET", "HEAD", "OPTIONS", "PUT", "POST", "PATCH", "DELETE"],
-            cached_methods=["GET", "HEAD"],
-            min_ttl=0,
-            default_ttl=0,
-            max_ttl=0,
-            forwarded_values=aws.cloudfront.DistributionOrderedCacheBehaviorForwardedValuesArgs(
-                query_string=True,
-                headers=["Authorization", "Accept", "Content-Type"],
-                cookies=aws.cloudfront.DistributionOrderedCacheBehaviorForwardedValuesCookiesArgs(
-                    forward="all"
-                ),
-            ),
-        ),
-        aws.cloudfront.DistributionOrderedCacheBehaviorArgs(
-            path_pattern="/events*",
-            target_origin_id="api",
-            viewer_protocol_policy="redirect-to-https",
-            allowed_methods=["GET", "HEAD", "OPTIONS", "PUT", "POST", "PATCH", "DELETE"],
-            cached_methods=["GET", "HEAD"],
-            min_ttl=0,
-            default_ttl=0,
-            max_ttl=0,
-            forwarded_values=aws.cloudfront.DistributionOrderedCacheBehaviorForwardedValuesArgs(
-                query_string=True,
-                headers=["Authorization", "Accept", "Content-Type"],
-                cookies=aws.cloudfront.DistributionOrderedCacheBehaviorForwardedValuesCookiesArgs(
-                    forward="all"
-                ),
-            ),
-        ),
-    ],
+    ordered_cache_behaviors=[create_api_cache_behavior(p) for p in api_patterns],
     viewer_certificate=viewer_cert,
     restrictions=aws.cloudfront.DistributionRestrictionsArgs(
         geo_restriction=aws.cloudfront.DistributionRestrictionsGeoRestrictionArgs(
