@@ -1,4 +1,5 @@
 import json
+import platform
 import subprocess
 from pathlib import Path
 
@@ -97,7 +98,16 @@ aws.apigatewayv2.Stage(
     auto_deploy=True,
 )
 
-def create_route_function(resource_name, method, path, code_path, env_vars, runtime=aws.lambda_.Runtime.PYTHON3D11, handler="app.lambda_handler"):
+
+def create_route_function(
+    resource_name,
+    method,
+    path,
+    code_path,
+    env_vars,
+    runtime=aws.lambda_.Runtime.PYTHON3D11,
+    handler="app.lambda_handler",
+):
     fn = aws.lambda_.Function(
         resource_name,
         role=lambda_role.arn,
@@ -134,7 +144,8 @@ def create_route_function(resource_name, method, path, code_path, env_vars, runt
 
     return fn
 
-# --- Mapeamento das 18 Funções Lambda (aws-sam) ---
+
+# --- Mapeamento das Funções Lambda (aws-sam) ---
 
 # 1. Pistas (Tracks)
 get_tracks_fn = create_route_function(
@@ -148,6 +159,9 @@ get_track_details_fn = create_route_function(
 )
 post_track_fn = create_route_function(
     "skatezone-post-track", "POST", "/tracks", "../aws-sam/post_track", {"TABLE_NAME": tracks_table.name}
+)
+delete_track_fn = create_route_function(
+    "skatezone-delete-track", "DELETE", "/tracks", "../aws-sam/delete_track", {"TABLE_NAME": tracks_table.name}
 )
 post_track_photo_fn = create_route_function(
     "skatezone-post-track-photo", "POST", "/tracks/photo", "../aws-sam/post_track_photo", {"TABLE_NAME": tracks_table.name}
@@ -236,11 +250,8 @@ content_types = {
 }
 
 if (web_dir / "package.json").exists():
-    import platform
-
     shell_cmd = platform.system() == "Windows"
     npm_cmd = "npm.cmd" if platform.system() == "Windows" else "npm"
-
     install_subcommand = "ci" if (web_dir / "package-lock.json").exists() else "install"
 
     subprocess.run([npm_cmd, install_subcommand], cwd=web_dir, check=True, shell=shell_cmd)
@@ -301,6 +312,7 @@ if is_prod and domain:
 api_hostname = api.api_endpoint.apply(lambda e: e.replace("https://", "").split("/")[0])
 s3_domain = web_bucket.bucket_regional_domain_name
 
+
 def create_api_cache_behavior(path_pattern):
     return aws.cloudfront.DistributionOrderedCacheBehaviorArgs(
         path_pattern=path_pattern,
@@ -313,14 +325,30 @@ def create_api_cache_behavior(path_pattern):
         max_ttl=0,
         forwarded_values=aws.cloudfront.DistributionOrderedCacheBehaviorForwardedValuesArgs(
             query_string=True,
-            headers=["Authorization", "Accept", "Content-Type"],
+            headers=[
+                "Authorization",
+                "Accept",
+                "Content-Type",
+                "Origin",
+                "Access-Control-Request-Method",
+                "Access-Control-Request-Headers",
+            ],
             cookies=aws.cloudfront.DistributionOrderedCacheBehaviorForwardedValuesCookiesArgs(
                 forward="all"
             ),
         ),
     )
 
-api_patterns = ["/tracks*", "/events*", "/login*", "/profile*", "/user*", "/admin*", "/notifications*"]
+
+api_patterns = [
+    "/tracks*",
+    "/events*",
+    "/login*",
+    "/profile*",
+    "/user*",
+    "/admin*",
+    "/notifications*",
+]
 
 distribution = aws.cloudfront.Distribution(
     "skatezone-cdn",
