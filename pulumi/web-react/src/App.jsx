@@ -40,7 +40,18 @@ export default function App() {
   const [tracks, setTracks] = useState(() => {
     const saved = localStorage.getItem("skatezone_custom_tracks");
     const custom = saved ? JSON.parse(saved) : [];
-    return [...INITIAL_TRACKS, ...custom].filter(isValidTrack);
+    const all = [...INITIAL_TRACKS, ...custom].filter(isValidTrack);
+    
+    return all.map((t) => {
+      const trackId = t.id || t.track_id;
+      const savedPhotosStr = localStorage.getItem(`skatezone_photos_${trackId}`);
+      const localPhotos = savedPhotosStr ? JSON.parse(savedPhotosStr) : [];
+      const currentImgs = t.images || [];
+      return {
+        ...t,
+        images: [...currentImgs, ...localPhotos]
+      };
+    });
   });
 
   const [events, setEvents] = useState(() => {
@@ -56,9 +67,8 @@ export default function App() {
   const [activeModal, setActiveModal] = useState(null);
   const [selectedTrack, setSelectedTrack] = useState(null);
   const [selectedEvent, setSelectedEvent] = useState(null);
-  const [userHistory, setUserHistory] = useState({ history: [], interestedEvents: [], loading: false });
+  const [userHistory, setUserHistory] = useState({ activities: [], loading: false });
 
-  // ESTADO DAS AVALIAÇÕES DA PISTA SELECIONADA
   const [trackRatings, setTrackRatings] = useState([]);
   const [ratingsLoading, setRatingsLoading] = useState(false);
 
@@ -68,8 +78,11 @@ export default function App() {
   const [trackFormName, setTrackFormName] = useState("");
   const [trackFormType, setTrackFormType] = useState("Street");
   const [trackFormAddress, setTrackFormAddress] = useState("");
+  const [trackFormImage, setTrackFormImage] = useState("");
+  const [detailImageUpload, setDetailImageUpload] = useState("");
   const [ratingScore, setRatingScore] = useState(5);
   const [ratingComment, setRatingComment] = useState("");
+  const [ratingImage, setRatingImage] = useState("");
 
   const [eventFormName, setEventFormName] = useState("");
   const [eventFormDate, setEventFormDate] = useState("");
@@ -84,6 +97,24 @@ export default function App() {
   const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL || "").replace(/\/$/, "");
   const getUserId = () => user?.id || user?.user_id || user?.sub || "";
 
+  const logUserActivity = (activity) => {
+    const userId = getUserId();
+    if (!userId) return;
+
+    const savedLogs = localStorage.getItem("skatezone_user_activities");
+    const logs = savedLogs ? JSON.parse(savedLogs) : [];
+
+    const newLog = {
+      ...activity,
+      id: "act-" + Date.now(),
+      user_id: userId,
+      timestamp: new Date().toISOString()
+    };
+
+    const updatedLogs = [newLog, ...logs];
+    localStorage.setItem("skatezone_user_activities", JSON.stringify(updatedLogs));
+  };
+
   const canModifyItem = (item) => {
     if (!user || !item) return false;
     if (user.role === "admin") return true;
@@ -92,14 +123,194 @@ export default function App() {
     return Boolean(currentUserId && ownerId && currentUserId === ownerId);
   };
 
+  const canDeleteImage = (imgObj, track) => {
+    if (!user) return false;
+    if (user.role === "admin") return true;
+    const currentUserId = getUserId();
+    if (canModifyItem(track)) return true;
+    if (typeof imgObj === "object" && imgObj.user_id && imgObj.user_id === currentUserId) {
+      return true;
+    }
+    return false;
+  };
+
+  const handleImageUpload = (e) => {
+    const file = e.target.files[0];
+    if (file) {
+      const reader = new FileReader();
+      reader.onloadend = () => setTrackFormImage(reader.result);
+      reader.readAsDataURL(file);
+    }
+  };
+
+  const handleDetailImageUpload = (e) => {
+    const file = e.target.files[0];
+    if (file) {
+      const reader = new FileReader();
+      reader.onloadend = () => setDetailImageUpload(reader.result);
+      reader.readAsDataURL(file);
+    }
+  };
+
+  const handleRatingImageUpload = (e) => {
+    const file = e.target.files[0];
+    if (file) {
+      const reader = new FileReader();
+      reader.onloadend = () => setRatingImage(reader.result);
+      reader.readAsDataURL(file);
+    }
+  };
+
+  const handleAddTrackImage = async () => {
+    if (!detailImageUpload || !selectedTrack) return;
+    const trackId = selectedTrack.id || selectedTrack.track_id;
+    const currentUserId = getUserId();
+
+    const newImgEntry = {
+      id: "img-" + Date.now(),
+      url: detailImageUpload,
+      user_id: currentUserId
+    };
+
+    const currentImages = selectedTrack.images || [];
+    const updatedImages = [...currentImages, newImgEntry];
+
+    const updatedTrackObj = {
+      ...selectedTrack,
+      images: updatedImages,
+      image_url: selectedTrack.image_url || detailImageUpload
+    };
+
+    setSelectedTrack(updatedTrackObj);
+
+    const savedPhotosStr = localStorage.getItem(`skatezone_photos_${trackId}`);
+    const existingPhotos = savedPhotosStr ? JSON.parse(savedPhotosStr) : [];
+    localStorage.setItem(`skatezone_photos_${trackId}`, JSON.stringify([...existingPhotos, newImgEntry]));
+
+    const updatedTracksList = tracks.map((t) => {
+      if ((t.id || t.track_id) === trackId) {
+        return updatedTrackObj;
+      }
+      return t;
+    });
+
+    setTracks(updatedTracksList);
+
+    const customTracks = updatedTracksList.filter(t => !INITIAL_TRACKS.some(init => init.id === t.id));
+    localStorage.setItem("skatezone_custom_tracks", JSON.stringify(customTracks));
+
+    logUserActivity({
+      icon: "📷",
+      type: "Foto Enviada",
+      title: `Foto em ${selectedTrack.name || selectedTrack.nome}`,
+      details: `Endereço: ${selectedTrack.address || selectedTrack.endereco || ""}`
+    });
+
+    try {
+      await fetch(`${API_BASE_URL}/tracks/image`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          track_id: String(trackId),
+          image_url: detailImageUpload,
+          user_id: currentUserId
+        }),
+      });
+    } catch (err) {
+      console.log("Foto salva localmente.");
+    } finally {
+      setDetailImageUpload("");
+      alert("Foto enviada com sucesso!");
+    }
+  };
+
+  const handleDeleteTrackImage = async (imgObj) => {
+    if (!selectedTrack) return;
+    const trackId = selectedTrack.id || selectedTrack.track_id;
+    const imgUrl = typeof imgObj === "string" ? imgObj : imgObj.url;
+
+    if (!window.confirm("Deseja realmente remover esta foto da pista?")) return;
+
+    const currentImages = selectedTrack.images || [];
+    const updatedImages = currentImages.filter((item) => {
+      const itemUrl = typeof item === "string" ? item : item.url;
+      return itemUrl !== imgUrl;
+    });
+
+    const updatedTrackObj = {
+      ...selectedTrack,
+      images: updatedImages
+    };
+
+    setSelectedTrack(updatedTrackObj);
+
+    const savedPhotosStr = localStorage.getItem(`skatezone_photos_${trackId}`);
+    if (savedPhotosStr) {
+      const existingPhotos = JSON.parse(savedPhotosStr);
+      const filteredPhotos = existingPhotos.filter(p => (typeof p === "string" ? p : p.url) !== imgUrl);
+      localStorage.setItem(`skatezone_photos_${trackId}`, JSON.stringify(filteredPhotos));
+    }
+
+    const updatedTracksList = tracks.map((t) => {
+      if ((t.id || t.track_id) === trackId) {
+        return updatedTrackObj;
+      }
+      return t;
+    });
+
+    setTracks(updatedTracksList);
+
+    const customTracks = updatedTracksList.filter(t => !INITIAL_TRACKS.some(init => init.id === t.id));
+    localStorage.setItem("skatezone_custom_tracks", JSON.stringify(customTracks));
+
+    logUserActivity({
+      icon: "🗑️",
+      type: "Foto Excluída",
+      title: `Removeu foto de ${selectedTrack.name || selectedTrack.nome}`,
+      details: `Endereço: ${selectedTrack.address || selectedTrack.endereco || ""}`
+    });
+
+    try {
+      await fetch(`${API_BASE_URL}/tracks/image`, {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          track_id: String(trackId),
+          image_url: imgUrl,
+          user_id: getUserId()
+        }),
+      });
+    } catch (err) {
+      console.log("Removido localmente.");
+    }
+
+    alert("Foto removida!");
+  };
+
   const handleSelectTrackDetails = async (track) => {
-    setSelectedTrack(track);
+    const trackId = track.id || track.track_id;
+    const savedPhotosStr = localStorage.getItem(`skatezone_photos_${trackId}`);
+    const localPhotos = savedPhotosStr ? JSON.parse(savedPhotosStr) : [];
+
+    const baseImages = (track.images || []).map((img) => typeof img === "string" ? { url: img, user_id: track.user_id } : img);
+    const combinedImages = [...baseImages];
+
+    localPhotos.forEach(lp => {
+      const lpUrl = typeof lp === "string" ? lp : lp.url;
+      if (!combinedImages.some(img => (typeof img === "string" ? img : img.url) === lpUrl)) {
+        combinedImages.push(lp);
+      }
+    });
+
+    const formattedTrack = {
+      ...track,
+      images: combinedImages
+    };
+
+    setSelectedTrack(formattedTrack);
     setActiveModal("track_details");
     setRatingsLoading(true);
 
-    const trackId = track.id || track.track_id;
-
-    // Busca avaliações salvas localmente
     const localRatingsStr = localStorage.getItem(`skatezone_ratings_${trackId}`);
     const localRatings = localRatingsStr ? JSON.parse(localRatingsStr) : [];
 
@@ -125,21 +336,45 @@ export default function App() {
     if (!userId || !selectedTrack) return;
     const trackId = selectedTrack.id || selectedTrack.track_id;
 
+    const ratingId = "rat-" + Date.now();
+
     const newRating = {
+      id: ratingId,
       track_id: String(trackId),
       rating: Number(ratingScore),
       comment: ratingComment,
+      image_url: ratingImage || null,
       user_id: String(userId),
       user_name: user.name || "Skatista"
     };
 
-    // Atualiza o estado e o localStorage
     const updated = [newRating, ...trackRatings];
     setTrackRatings(updated);
 
     const localRatingsStr = localStorage.getItem(`skatezone_ratings_${trackId}`);
     const existingLocal = localRatingsStr ? JSON.parse(localRatingsStr) : [];
     localStorage.setItem(`skatezone_ratings_${trackId}`, JSON.stringify([newRating, ...existingLocal]));
+
+    // Se anexou foto na avaliação, também anexa à galeria de fotos da pista
+    if (ratingImage) {
+      const newImgEntry = { id: "img-" + Date.now(), url: ratingImage, user_id: String(userId) };
+      const savedPhotosStr = localStorage.getItem(`skatezone_photos_${trackId}`);
+      const existingPhotos = savedPhotosStr ? JSON.parse(savedPhotosStr) : [];
+      localStorage.setItem(`skatezone_photos_${trackId}`, JSON.stringify([...existingPhotos, newImgEntry]));
+
+      const currentImages = selectedTrack.images || [];
+      setSelectedTrack({
+        ...selectedTrack,
+        images: [...currentImages, newImgEntry]
+      });
+    }
+
+    logUserActivity({
+      icon: "⭐",
+      type: "Avaliação Registrada",
+      title: `Avaliou ${selectedTrack.name || selectedTrack.nome}`,
+      details: `Nota: ${"⭐".repeat(Number(ratingScore))} ${ratingComment ? `• "${ratingComment}"` : ""}`
+    });
 
     try {
       await fetch(`${API_BASE_URL}/tracks/rating`, {
@@ -152,7 +387,56 @@ export default function App() {
       alert("Avaliação salva!");
     } finally {
       setRatingComment("");
+      setRatingImage("");
     }
+  };
+
+  const handleDeleteRating = async (ratingItem) => {
+    if (!selectedTrack) return;
+    const trackId = selectedTrack.id || selectedTrack.track_id;
+    const userId = getUserId();
+
+    if (!window.confirm("Deseja excluir seu comentário/avaliação?")) return;
+
+    const updatedRatings = trackRatings.filter((item) => {
+      if (item.id && ratingItem.id) return item.id !== ratingItem.id;
+      return !(item.user_id === userId && item.comment === ratingItem.comment);
+    });
+
+    setTrackRatings(updatedRatings);
+
+    const localRatingsStr = localStorage.getItem(`skatezone_ratings_${trackId}`);
+    if (localRatingsStr) {
+      const existingLocal = JSON.parse(localRatingsStr);
+      const filteredLocal = existingLocal.filter((item) => {
+        if (item.id && ratingItem.id) return item.id !== ratingItem.id;
+        return !(item.user_id === userId && item.comment === ratingItem.comment);
+      });
+      localStorage.setItem(`skatezone_ratings_${trackId}`, JSON.stringify(filteredLocal));
+    }
+
+    logUserActivity({
+      icon: "🗑️",
+      type: "Avaliação Excluída",
+      title: `Excluiu comentário em ${selectedTrack.name || selectedTrack.nome}`,
+      details: ratingItem.comment ? `"${ratingItem.comment}"` : "Avaliação em estrelas"
+    });
+
+    try {
+      await fetch(`${API_BASE_URL}/tracks/rating`, {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          track_id: String(trackId),
+          rating_id: ratingItem.id,
+          user_id: String(userId)
+        }),
+      });
+    } catch (err) {
+      console.log("Comentário excluído localmente.");
+    }
+
+    alert("Avaliação removida!");
   };
 
   const handleGeocodeAddress = async () => {
@@ -296,7 +580,27 @@ export default function App() {
             filteredApi.forEach(t => combinedMap.set(t.id || t.track_id, t));
             prevTracks.forEach(t => combinedMap.set(t.id || t.track_id, t));
 
-            const finalArray = Array.from(combinedMap.values()).filter(isValidTrack);
+            const finalArray = Array.from(combinedMap.values()).filter(isValidTrack).map((t) => {
+              const trackId = t.id || t.track_id;
+              const savedPhotosStr = localStorage.getItem(`skatezone_photos_${trackId}`);
+              const localPhotos = savedPhotosStr ? JSON.parse(savedPhotosStr) : [];
+              
+              const currentImgs = t.images || [];
+              const mergedImages = [...currentImgs];
+
+              localPhotos.forEach(lp => {
+                const lpUrl = typeof lp === "string" ? lp : lp.url;
+                if (!mergedImages.some(img => (typeof img === "string" ? img : img.url) === lpUrl)) {
+                  mergedImages.push(lp);
+                }
+              });
+
+              return {
+                ...t,
+                images: mergedImages
+              };
+            });
+
             renderMapMarkers(activeTab, finalArray, events);
             return finalArray;
           });
@@ -423,23 +727,12 @@ export default function App() {
     }
 
     setActiveModal("history");
-    setUserHistory({ history: [], interestedEvents: [], loading: true });
+    setUserHistory({ activities: [], loading: true });
 
-    try {
-      const res = await fetch(`${API_BASE_URL}/user/history?id=${encodeURIComponent(userId)}&user_id=${encodeURIComponent(userId)}`);
-      const data = await res.json();
-      if (res.ok) {
-        setUserHistory({
-          history: data.history || [],
-          interestedEvents: data.interestedEvents || [],
-          loading: false,
-        });
-      } else {
-        setUserHistory({ history: [], interestedEvents: [], loading: false });
-      }
-    } catch (err) {
-      setUserHistory({ history: [], interestedEvents: [], loading: false });
-    }
+    const savedLogs = localStorage.getItem("skatezone_user_activities");
+    const userLogs = savedLogs ? JSON.parse(savedLogs).filter(log => log.user_id === userId) : [];
+
+    setUserHistory({ activities: userLogs, loading: false });
   };
 
   const handleEventInterest = async (eventId) => {
@@ -463,6 +756,13 @@ export default function App() {
             ...currentInterests,
             { id: userId, name: user.name, picture: user.picture }
           ];
+
+          logUserActivity({
+            icon: "📅",
+            type: "Presença Confirmada",
+            title: ev.name || ev.titulo || "Evento",
+            details: `Data: ${ev.date || ev.data || ""} • Local: ${ev.location || ev.local || ""}`
+          });
         }
 
         return { ...ev, interested_users: newInterests };
@@ -509,6 +809,7 @@ export default function App() {
     }
 
     const trackId = "track-" + Date.now();
+    const initialImgObj = trackFormImage ? [{ url: trackFormImage, user_id: currentUserId }] : [];
 
     const newTrackObj = {
       id: trackId,
@@ -516,10 +817,22 @@ export default function App() {
       name: trackFormName.trim(),
       type: trackFormType,
       address: trackFormAddress.trim(),
+      images: initialImgObj,
       lat: parseFloat(lat),
       lng: parseFloat(lng),
       user_id: currentUserId,
     };
+
+    if (trackFormImage) {
+      localStorage.setItem(`skatezone_photos_${trackId}`, JSON.stringify([{ id: "img-" + Date.now(), url: trackFormImage, user_id: currentUserId }]));
+    }
+
+    logUserActivity({
+      icon: "🛹",
+      type: "Pista Cadastrada",
+      title: newTrackObj.name,
+      details: `Modalidade: ${newTrackObj.type} • ${newTrackObj.address}`
+    });
 
     try {
       await fetch(`${API_BASE_URL}/tracks`, {
@@ -545,6 +858,7 @@ export default function App() {
 
     setTrackFormName("");
     setTrackFormAddress("");
+    setTrackFormImage("");
     setActiveModal(null);
     alert("Nova pista cadastrada com sucesso!");
   };
@@ -586,6 +900,13 @@ export default function App() {
       return t;
     }).filter(isValidTrack);
 
+    logUserActivity({
+      icon: "✏️",
+      type: "Pista Atualizada",
+      title: trackFormName.trim(),
+      details: `Modalidade: ${trackFormType} • ${trackFormAddress.trim()}`
+    });
+
     try {
       await fetch(`${API_BASE_URL}/tracks`, {
         method: "PUT",
@@ -623,6 +944,13 @@ export default function App() {
     const trackName = track.name || track.nome || "Pista";
 
     if (!window.confirm(`Tem certeza que deseja excluir a pista "${trackName}"?`)) return;
+
+    logUserActivity({
+      icon: "🗑️",
+      type: "Pista Excluída",
+      title: trackName,
+      details: `Endereço: ${track.address || track.endereco || ""}`
+    });
 
     try {
       await fetch(`${API_BASE_URL}/tracks`, {
@@ -691,6 +1019,13 @@ export default function App() {
       interested_users: []
     };
 
+    logUserActivity({
+      icon: "🏆",
+      type: "Evento Criado",
+      title: newEventObj.name,
+      details: `Data: ${newEventObj.date} • Local: ${newEventObj.location}`
+    });
+
     try {
       await fetch(`${API_BASE_URL}/events`, {
         method: "POST",
@@ -756,6 +1091,13 @@ export default function App() {
       return ev;
     }).filter(isValidEvent);
 
+    logUserActivity({
+      icon: "✏️",
+      type: "Evento Atualizado",
+      title: eventFormName.trim(),
+      details: `Data: ${eventFormDate} • Local: ${eventFormLocation.trim()}`
+    });
+
     try {
       await fetch(`${API_BASE_URL}/events`, {
         method: "PUT",
@@ -795,6 +1137,13 @@ export default function App() {
 
     if (!window.confirm(`Tem certeza que deseja excluir o evento "${eventName}"?`)) return;
 
+    logUserActivity({
+      icon: "🗑️",
+      type: "Evento Excluído",
+      title: eventName,
+      details: `Data: ${ev.date || ev.data || ""} • Local: ${ev.location || ev.local || ""}`
+    });
+
     try {
       await fetch(`${API_BASE_URL}/events`, {
         method: "DELETE",
@@ -827,6 +1176,7 @@ export default function App() {
     if (activeTab === "tracks") {
       setTrackFormName("");
       setTrackFormAddress("");
+      setTrackFormImage("");
       setActiveModal("new_track");
     } else {
       setEventFormName("");
@@ -869,6 +1219,8 @@ export default function App() {
         setTrackFormType={setTrackFormType}
         trackFormAddress={trackFormAddress}
         setTrackFormAddress={setTrackFormAddress}
+        trackFormImage={trackFormImage}
+        handleImageUpload={handleImageUpload}
         handleGeocodeAddress={handleGeocodeAddress}
         geocodingLoading={geocodingLoading}
         handleCreateTrack={handleCreateTrack}
@@ -894,6 +1246,15 @@ export default function App() {
         ratingComment={ratingComment}
         setRatingComment={setRatingComment}
         handleRateTrack={handleRateTrack}
+        detailImageUpload={detailImageUpload}
+        handleDetailImageUpload={handleDetailImageUpload}
+        handleAddTrackImage={handleAddTrackImage}
+        handleDeleteTrackImage={handleDeleteTrackImage}
+        canDeleteImage={canDeleteImage}
+        ratingImage={ratingImage}
+        handleRatingImageUpload={handleRatingImageUpload}
+        handleDeleteRating={handleDeleteRating}
+        getUserId={getUserId}
       />
 
       <div id="skatezone-map" className="skatezone-map"></div>
