@@ -1,3 +1,5 @@
+import { useState } from "react";
+
 export default function Modals({
   activeModal,
   setActiveModal,
@@ -14,6 +16,8 @@ export default function Modals({
   setTrackFormType,
   trackFormAddress,
   setTrackFormAddress,
+  trackFormImage,
+  handleImageUpload,
   handleGeocodeAddress,
   geocodingLoading,
   handleCreateTrack,
@@ -38,12 +42,90 @@ export default function Modals({
   setRatingScore,
   ratingComment,
   setRatingComment,
-  handleRateTrack
+  handleRateTrack,
+  detailImageUpload,
+  handleDetailImageUpload,
+  handleAddTrackImage,
+  handleDeleteTrackImage,
+  canDeleteImage,
+  ratingImage,
+  handleRatingImageUpload,
+  handleDeleteRating,
+  getUserId
 }) {
-  if (!activeModal) return null;
+  const [expandedImage, setExpandedImage] = useState(null);
+
+  if (!activeModal && !expandedImage) return null;
+
+  const getBadgeStyle = (actionType) => {
+    if (actionType?.includes("Exclu")) {
+      return { background: "#ef4444", color: "#ffffff" };
+    }
+    if (actionType?.includes("Atualiz") || actionType?.includes("Edit")) {
+      return { background: "#3b82f6", color: "#ffffff" };
+    }
+    if (actionType?.includes("Cadastrad") || actionType?.includes("Criad") || actionType?.includes("Enviad")) {
+      return { background: "#10b981", color: "#ffffff" };
+    }
+    return { background: "#374151", color: "#9ca3af" };
+  };
+
+  const currentUserId = getUserId ? getUserId() : (user?.id || user?.user_id || user?.sub || "");
 
   return (
     <>
+      {/* LIGHTBOX / ZOOM DA FOTO (Z-INDEX 99999 PARA FICAR NA FRENTE DE TUDO) */}
+      {expandedImage && (
+        <div
+          style={{
+            position: "fixed",
+            top: 0,
+            left: 0,
+            width: "100vw",
+            height: "100vh",
+            backgroundColor: "rgba(0, 0, 0, 0.9)",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            zIndex: 99999,
+            padding: "20px"
+          }}
+          onClick={() => setExpandedImage(null)}
+        >
+          <div style={{ position: "relative", maxWidth: "90vw", maxHeight: "90vh" }} onClick={(e) => e.stopPropagation()}>
+            <img
+              src={expandedImage}
+              alt="Visualização em tamanho real"
+              style={{ maxWidth: "100%", maxHeight: "85vh", borderRadius: "10px", objectFit: "contain", display: "block" }}
+            />
+            <button
+              type="button"
+              onClick={() => setExpandedImage(null)}
+              style={{
+                position: "absolute",
+                top: "-15px",
+                right: "-15px",
+                background: "#ef4444",
+                color: "#fff",
+                border: "2px solid #fff",
+                borderRadius: "50%",
+                width: "32px",
+                height: "32px",
+                cursor: "pointer",
+                fontWeight: "bold",
+                fontSize: "14px",
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                boxShadow: "0 4px 6px rgba(0,0,0,0.3)"
+              }}
+            >
+              ✕
+            </button>
+          </div>
+        </div>
+      )}
+
       {activeModal === "profile" && (
         <div className="modal-overlay">
           <div className="modal-card">
@@ -69,26 +151,44 @@ export default function Modals({
 
       {activeModal === "history" && (
         <div className="modal-overlay">
-          <div className="modal-card modal-wide">
-            <h2>Meu Histórico Pessoal</h2>
+          <div className="modal-card modal-wide" style={{ padding: "24px", borderRadius: "14px", background: "#111827", color: "#f9fafb", maxWidth: "580px", width: "100%" }}>
+            <h2 style={{ fontSize: "20px", fontWeight: "700", marginBottom: "4px", color: "#ffffff" }}>
+              Meu Histórico de Atividades
+            </h2>
+            <p style={{ fontSize: "13px", color: "#9ca3af", marginTop: 0, marginBottom: "16px" }}>
+              Log detalhado de todas as suas edições, criações, envios e exclusões no SkateZone
+            </p>
+
             {userHistory.loading ? (
-              <p>Carregando histórico...</p>
+              <p style={{ fontSize: "13px", color: "#9ca3af" }}>Carregando histórico...</p>
+            ) : (!userHistory.activities || userHistory.activities.length === 0) ? (
+              <div style={{ background: "#1f2937", padding: "20px", borderRadius: "10px", textAlign: "center", border: "1px solid #374151" }}>
+                <p style={{ fontSize: "14px", color: "#9ca3af", margin: 0 }}>Nenhuma atividade registrada ainda.</p>
+                <small style={{ fontSize: "12px", color: "#6b7280" }}>Suas interações e modificações serão listadas aqui.</small>
+              </div>
             ) : (
-              <div>
-                <h3>Eventos Confirmados</h3>
-                {userHistory.interestedEvents?.length === 0 ? (
-                  <p className="muted">Nenhum evento registrado ainda.</p>
-                ) : (
-                  <ul>
-                    {userHistory.interestedEvents.map((ev, idx) => (
-                      <li key={idx}><strong>{ev.name}</strong> — {ev.date} ({ev.location})</li>
-                    ))}
-                  </ul>
-                )}
+              <div style={{ display: "flex", flexDirection: "column", gap: "10px", maxHeight: "340px", overflowY: "auto", paddingRight: "4px" }}>
+                {userHistory.activities.map((act, idx) => (
+                  <div key={idx} style={{ background: "#1f2937", padding: "12px 14px", borderRadius: "8px", border: "1px solid #374151", display: "flex", alignItems: "center", gap: "12px" }}>
+                    <div style={{ fontSize: "18px", width: "34px", height: "34px", background: "#111827", borderRadius: "50%", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
+                      {act.icon}
+                    </div>
+                    <div style={{ flex: 1 }}>
+                      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "3px" }}>
+                        <span style={{ fontSize: "13px", fontWeight: "600", color: "#f9fafb" }}>{act.title}</span>
+                        <span style={{ fontSize: "10px", fontWeight: "700", padding: "2px 8px", borderRadius: "4px", ...getBadgeStyle(act.type) }}>
+                          {act.type}
+                        </span>
+                      </div>
+                      <p style={{ fontSize: "12px", color: "#9ca3af", margin: 0 }}>{act.details}</p>
+                    </div>
+                  </div>
+                ))}
               </div>
             )}
-            <div className="modal-actions">
-              <button type="button" className="btn-sec" onClick={() => setActiveModal(null)}>Fechar</button>
+
+            <div className="modal-actions" style={{ marginTop: "20px", display: "flex", justifyContent: "flex-end" }}>
+              <button type="button" className="btn-sec" style={{ padding: "8px 20px", background: "#374151", color: "#fff", border: "none", borderRadius: "6px", cursor: "pointer", fontSize: "13px" }} onClick={() => setActiveModal(null)}>Fechar</button>
             </div>
           </div>
         </div>
@@ -130,6 +230,14 @@ export default function Modals({
                   {geocodingLoading ? "Buscando..." : "🔍 Localizar"}
                 </button>
               </div>
+
+              <label style={{ marginTop: "10px" }}>Foto da Pista</label>
+              <input type="file" accept="image/*" onChange={handleImageUpload} style={{ fontSize: "12px" }} />
+              {trackFormImage && (
+                <div style={{ marginTop: "8px", textAlign: "center" }}>
+                  <img src={trackFormImage} alt="Preview da pista" style={{ width: "100%", maxHeight: "150px", objectFit: "cover", borderRadius: "6px", border: "1px solid #334155" }} />
+                </div>
+              )}
             </div>
             <div className="modal-actions">
               <button type="button" className="btn-sec" onClick={() => setActiveModal(null)}>Cancelar</button>
@@ -216,65 +324,238 @@ export default function Modals({
 
       {activeModal === "track_details" && selectedTrack && (
         <div className="modal-overlay">
-          <div className="modal-card modal-wide">
-            <div className="modal-header-flex">
+          <div className="modal-card modal-wide" style={{ padding: "24px", borderRadius: "14px", background: "#111827", color: "#f9fafb" }}>
+            
+            {/* CABEÇALHO DA PISTA */}
+            <div className="modal-header-flex" style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: "16px" }}>
               <div>
-                <h2>{selectedTrack.name || selectedTrack.nome}</h2>
-                <p className="muted">{selectedTrack.type || selectedTrack.tipo || "Street"} • {selectedTrack.address || selectedTrack.endereco}</p>
+                <span style={{ fontSize: "11px", fontWeight: "700", textTransform: "uppercase", background: "#f39c12", color: "#111827", padding: "3px 8px", borderRadius: "4px", letterSpacing: "0.5px" }}>
+                  {selectedTrack.type || selectedTrack.tipo || "Street"}
+                </span>
+                <h2 style={{ fontSize: "20px", fontWeight: "700", marginTop: "8px", marginBottom: "4px", color: "#ffffff" }}>
+                  {selectedTrack.name || selectedTrack.nome}
+                </h2>
+                <p style={{ fontSize: "13px", color: "#9ca3af", margin: 0, display: "flex", alignItems: "center", gap: "4px" }}>
+                  📍 {selectedTrack.address || selectedTrack.endereco}
+                </p>
               </div>
               
               {canModifyItem(selectedTrack) && (
-                <div className="action-btns-mini">
-                  <button type="button" className="btn-edit" onClick={() => handleOpenEditTrack(selectedTrack)}>Editar</button>
-                  <button type="button" className="btn-del" onClick={() => handleDeleteTrack(selectedTrack)}>Excluir</button>
+                <div className="action-btns-mini" style={{ display: "flex", gap: "6px" }}>
+                  <button type="button" className="btn-edit" style={{ padding: "6px 12px", fontSize: "12px", background: "#374151", color: "#fff", border: "none", borderRadius: "6px", cursor: "pointer" }} onClick={() => handleOpenEditTrack(selectedTrack)}>Editar</button>
+                  <button type="button" className="btn-del" style={{ padding: "6px 12px", fontSize: "12px", background: "#ef4444", color: "#fff", border: "none", borderRadius: "6px", cursor: "pointer" }} onClick={() => handleDeleteTrack(selectedTrack)}>Excluir</button>
                 </div>
               )}
             </div>
 
-            <hr className="divider" />
+            {/* SEÇÃO GALERIA DE FOTOS */}
+            <div style={{ background: "#1f2937", padding: "16px", borderRadius: "10px", marginBottom: "20px" }}>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "10px" }}>
+                <h3 style={{ fontSize: "14px", fontWeight: "600", margin: 0, color: "#f39c12", display: "flex", alignItems: "center", gap: "6px" }}>
+                  📷 Galeria de Fotos
+                </h3>
+              </div>
 
-            <h3>Comentários e Avaliações</h3>
-            {ratingsLoading ? (
-              <p className="muted">Carregando comentários...</p>
-            ) : trackRatings.length === 0 ? (
-              <p className="muted" style={{ marginBottom: "16px" }}>Nenhuma avaliação cadastrada ainda para esta pista. Seja o primeiro a comentar!</p>
-            ) : (
-              <div style={{ display: "flex", flexDirection: "column", gap: "10px", maxHeight: "200px", overflowY: "auto", marginBottom: "16px" }}>
-                {trackRatings.map((item, idx) => (
-                  <div key={idx} style={{ background: "#1e293b", padding: "10px", borderRadius: "8px", border: "1px solid #334155" }}>
-                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "4px" }}>
-                      <strong style={{ fontSize: "13px", color: "#f8fafc" }}>{item.user_name || "Skatista"}</strong>
-                      <span style={{ fontSize: "12px", color: "#f39c12" }}>{"⭐".repeat(Number(item.rating) || 5)}</span>
+              {(!selectedTrack.images || selectedTrack.images.length === 0) ? (
+                <p style={{ fontSize: "13px", color: "#9ca3af", fontStyle: "italic", margin: "0 0 12px 0" }}>Nenhuma foto enviada para esta pista ainda.</p>
+              ) : (
+                <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(110px, 1fr))", gap: "10px", marginBottom: "12px", maxHeight: "180px", overflowY: "auto", paddingRight: "4px" }}>
+                  {selectedTrack.images.map((imgObj, idx) => {
+                    const imgUrl = typeof imgObj === "string" ? imgObj : imgObj.url;
+                    const canDelete = canDeleteImage(imgObj, selectedTrack);
+
+                    return (
+                      <div key={idx} style={{ position: "relative", borderRadius: "8px", overflow: "hidden", border: "1px solid #374151", cursor: "pointer" }}>
+                        <img
+                          src={imgUrl}
+                          alt={`Foto ${idx + 1}`}
+                          style={{ width: "100%", height: "90px", objectFit: "cover", display: "block" }}
+                          onClick={() => setExpandedImage(imgUrl)}
+                        />
+                        {canDelete && (
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleDeleteTrackImage(imgObj);
+                            }}
+                            title="Excluir foto"
+                            style={{
+                              position: "absolute",
+                              top: "4px",
+                              right: "4px",
+                              background: "rgba(239, 68, 68, 0.85)",
+                              color: "#fff",
+                              border: "none",
+                              borderRadius: "50%",
+                              width: "22px",
+                              height: "22px",
+                              cursor: "pointer",
+                              fontSize: "12px",
+                              display: "flex",
+                              alignItems: "center",
+                              justifyContent: "center",
+                              zIndex: 2
+                            }}
+                          >
+                            ✕
+                          </button>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+
+              {/* UPLOAD DE FOTO GALERIA */}
+              {user ? (
+                <div style={{ marginTop: "8px" }}>
+                  <label style={{ display: "inline-flex", alignItems: "center", gap: "8px", background: "#374151", color: "#e5e7eb", padding: "8px 12px", borderRadius: "6px", fontSize: "12px", cursor: "pointer", fontWeight: "500" }}>
+                    📤 Escolher imagem
+                    <input type="file" accept="image/*" onChange={handleDetailImageUpload} style={{ display: "none" }} />
+                  </label>
+                  
+                  {detailImageUpload && (
+                    <div style={{ display: "flex", alignItems: "center", gap: "10px", marginTop: "10px" }}>
+                      <span style={{ fontSize: "12px", color: "#10b981", fontWeight: "500" }}>✓ Imagem selecionada</span>
+                      <button
+                        type="button"
+                        style={{ padding: "6px 14px", fontSize: "12px", background: "#f39c12", color: "#111827", border: "none", borderRadius: "6px", cursor: "pointer", fontWeight: "600" }}
+                        onClick={handleAddTrackImage}
+                      >
+                        Enviar Foto
+                      </button>
                     </div>
-                    {item.comment && <p style={{ fontSize: "12px", color: "#cbd5e1", margin: 0 }}>"{item.comment}"</p>}
+                  )}
+                </div>
+              ) : (
+                <p style={{ fontSize: "12px", color: "#6b7280", margin: 0 }}>Faça login para adicionar fotos a esta pista.</p>
+              )}
+            </div>
+
+            {/* SEÇÃO AVALIAÇÕES */}
+            <div style={{ marginBottom: "20px" }}>
+              <h3 style={{ fontSize: "15px", fontWeight: "600", color: "#ffffff", marginBottom: "12px" }}>
+                Comentários e Avaliações
+              </h3>
+
+              {ratingsLoading ? (
+                <p style={{ fontSize: "13px", color: "#9ca3af" }}>Carregando avaliações...</p>
+              ) : trackRatings.length === 0 ? (
+                <p style={{ fontSize: "13px", color: "#9ca3af", fontStyle: "italic" }}>Nenhuma avaliação cadastrada ainda. Seja o primeiro a opinar!</p>
+              ) : (
+                <div style={{ display: "flex", flexDirection: "column", gap: "10px", maxHeight: "220px", overflowY: "auto", paddingRight: "4px" }}>
+                  {trackRatings.map((item, idx) => {
+                    const isMyComment = currentUserId && item.user_id && currentUserId === item.user_id;
+
+                    return (
+                      <div key={idx} style={{ background: "#1f2937", padding: "12px", borderRadius: "8px", border: "1px solid #374151" }}>
+                        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: item.comment ? "6px" : "0" }}>
+                          <span style={{ fontSize: "13px", fontWeight: "600", color: "#f9fafb" }}>{item.user_name || "Skatista"}</span>
+                          <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+                            <span style={{ fontSize: "13px", color: "#f39c12" }}>{"⭐".repeat(Number(item.rating) || 5)}</span>
+                            {isMyComment && (
+                              <button
+                                type="button"
+                                onClick={() => handleDeleteRating(item)}
+                                title="Excluir meu comentário"
+                                style={{ background: "transparent", border: "none", color: "#ef4444", cursor: "pointer", fontSize: "14px", padding: "0 2px" }}
+                              >
+                                🗑️
+                              </button>
+                            )}
+                          </div>
+                        </div>
+
+                        {item.comment && <p style={{ fontSize: "13px", color: "#d1d5db", margin: 0 }}>"{item.comment}"</p>}
+
+                        {item.image_url && (
+                          <div style={{ marginTop: "8px" }}>
+                            <img
+                              src={item.image_url}
+                              alt="Foto da avaliação"
+                              style={{ width: "80px", height: "80px", objectFit: "cover", borderRadius: "6px", cursor: "pointer", border: "1px solid #374151" }}
+                              onClick={() => setExpandedImage(item.image_url)}
+                            />
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+
+            {/* FORMULÁRIO DE AVALIAÇÃO COM BOTÃO DE FOTO ESTILIZADO */}
+            <div style={{ background: "#1f2937", padding: "16px", borderRadius: "10px", marginBottom: "16px" }}>
+              <h3 style={{ fontSize: "14px", fontWeight: "600", color: "#ffffff", marginTop: 0, marginBottom: "12px" }}>
+                Avaliar Pista
+              </h3>
+
+              {user ? (
+                <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
+                  <div>
+                    <label style={{ fontSize: "12px", color: "#9ca3af", display: "block", marginBottom: "4px" }}>Nota (1 a 5 estrelas)</label>
+                    <select
+                      value={ratingScore}
+                      onChange={(e) => setRatingScore(e.target.value)}
+                      style={{ width: "100%", padding: "8px 10px", background: "#111827", color: "#fff", border: "1px solid #374151", borderRadius: "6px", fontSize: "13px" }}
+                    >
+                      <option value="5">⭐⭐⭐⭐⭐ (5/5)</option>
+                      <option value="4">⭐⭐⭐⭐ (4/5)</option>
+                      <option value="3">⭐⭐⭐ (3/5)</option>
+                      <option value="2">⭐⭐ (2/5)</option>
+                      <option value="1">⭐ (1/5)</option>
+                    </select>
                   </div>
-                ))}
-              </div>
-            )}
 
-            <hr className="divider" />
+                  <div>
+                    <label style={{ fontSize: "12px", color: "#9ca3af", display: "block", marginBottom: "4px" }}>Comentário</label>
+                    <textarea
+                      value={ratingComment}
+                      onChange={(e) => setRatingComment(e.target.value)}
+                      placeholder="Como está o piso e os obstáculos?"
+                      rows="2"
+                      style={{ width: "100%", padding: "8px 10px", background: "#111827", color: "#fff", border: "1px solid #374151", borderRadius: "6px", fontSize: "13px", resize: "vertical" }}
+                    ></textarea>
+                  </div>
 
-            <h3>Avaliar Pista</h3>
-            {user ? (
-              <div className="form-group">
-                <label>Nota (1 a 5 estrelas)</label>
-                <select value={ratingScore} onChange={(e) => setRatingScore(e.target.value)}>
-                  <option value="5">⭐⭐⭐⭐⭐ (5/5)</option>
-                  <option value="4">⭐⭐⭐⭐ (4/5)</option>
-                  <option value="3">⭐⭐⭐ (3/5)</option>
-                  <option value="2">⭐⭐ (2/5)</option>
-                  <option value="1">⭐ (1/5)</option>
-                </select>
-                <label>Comentário</label>
-                <textarea value={ratingComment} onChange={(e) => setRatingComment(e.target.value)} placeholder="Como está o piso e os obstáculos?" rows="3"></textarea>
-                <button type="button" className="btn-primary" onClick={handleRateTrack}>Enviar Avaliação</button>
-              </div>
-            ) : (
-              <p className="muted">Faça login com sua conta do Google para avaliar esta pista.</p>
-            )}
+                  <div>
+                    <label style={{ fontSize: "12px", color: "#9ca3af", display: "block", marginBottom: "6px" }}>Anexar foto à avaliação (Opcional)</label>
+                    <label style={{ display: "inline-flex", alignItems: "center", gap: "8px", background: "#374151", color: "#e5e7eb", padding: "8px 12px", borderRadius: "6px", fontSize: "12px", cursor: "pointer", fontWeight: "500" }}>
+                      📷 Anexar foto
+                      <input type="file" accept="image/*" onChange={handleRatingImageUpload} style={{ display: "none" }} />
+                    </label>
 
-            <div className="modal-actions">
-              <button type="button" className="btn-sec" onClick={() => setActiveModal(null)}>Fechar</button>
+                    {ratingImage && (
+                      <div style={{ display: "flex", alignItems: "center", gap: "10px", marginTop: "8px" }}>
+                        <img src={ratingImage} alt="Preview da foto do comentário" style={{ width: "50px", height: "50px", objectFit: "cover", borderRadius: "6px", border: "1px solid #374151" }} />
+                        <span style={{ fontSize: "12px", color: "#10b981", fontWeight: "500" }}>✓ Foto anexada</span>
+                      </div>
+                    )}
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={handleRateTrack}
+                    style={{ width: "100%", padding: "10px", background: "#f39c12", color: "#111827", border: "none", borderRadius: "6px", fontWeight: "700", fontSize: "13px", cursor: "pointer", marginTop: "4px" }}
+                  >
+                    Enviar Avaliação
+                  </button>
+                </div>
+              ) : (
+                <p style={{ fontSize: "12px", color: "#9ca3af", margin: 0 }}>Faça login com sua conta do Google para avaliar esta pista.</p>
+              )}
+            </div>
+
+            <div className="modal-actions" style={{ display: "flex", justifyContent: "flex-end", marginTop: "12px" }}>
+              <button
+                type="button"
+                onClick={() => setActiveModal(null)}
+                style={{ padding: "8px 20px", background: "#374151", color: "#fff", border: "none", borderRadius: "6px", cursor: "pointer", fontSize: "13px", fontWeight: "500" }}
+              >
+                Fechar
+              </button>
             </div>
           </div>
         </div>
