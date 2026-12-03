@@ -1,0 +1,56 @@
+name: desmontar-producao
+
+# Reverte a implantacao: apaga todos os recursos da stack "prod" na AWS.
+# So roda manualmente (aba Actions -> desmontar-producao -> Run workflow)
+# e so se o campo de confirmacao for preenchido com "prod".
+on:
+  workflow_dispatch:
+    inputs:
+      confirmar:
+        description: 'Digite "prod" para apagar toda a infraestrutura de producao'
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  destroy:
+    name: Desmontar producao
+    if: inputs.confirmar == 'prod' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: production
+    concurrency:
+      group: deploy-producao
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Instala as dependencias do Pulumi
+        run: pip install "pulumi>=3.0.0,<4.0.0" "pulumi-aws>=7.0.0,<8.0.0"
+
+      - name: Credenciais da AWS
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: sa-east-1
+
+      - name: Pulumi destroy (stack prod)
+        uses: pulumi/actions@v6
+        with:
+          command: destroy
+          stack-name: beatrizzcoan-org/prod
+          work-dir: pulumi
+          config-map: |
+            {
+              smtpUser: {value: "${{ secrets.SMTP_USER }}", secret: false},
+              smtpPassword: {value: "${{ secrets.SMTP_PASSWORD }}", secret: true},
+              jwtSecret: {value: "${{ secrets.JWT_SECRET }}", secret: true}
+            }
+        env:
+          PULUMI_ACCESS_TOKEN: ${{ secrets.PULUMI_ACCESS_TOKEN }}
