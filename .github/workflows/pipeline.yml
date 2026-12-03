@@ -1,0 +1,85 @@
+name: pipeline
+
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - "docs/**"
+      - "**/*.md"
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  # CI: roda em todo push e pull request. Sem AWS, sem segredos.
+  build:
+    name: Build e verificacao
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Verifica a sintaxe das Lambdas e do Pulumi
+        run: python -m compileall -q aws-sam pulumi/__main__.py
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Build do front-end
+        working-directory: pulumi/web-react
+        run: |
+          npm install
+          npm run build
+
+  # CD: so no main (ou manualmente). Publica a stack "prod" com o Pulumi.
+  deploy:
+    name: Deploy em producao
+    needs: build
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    environment: production
+    concurrency:
+      group: deploy-producao
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Instala as dependencias do Pulumi
+        run: pip install "pulumi>=3.0.0,<4.0.0" "pulumi-aws>=7.0.0,<8.0.0"
+
+      - name: Credenciais da AWS
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: sa-east-1
+
+      - name: Pulumi up (stack prod)
+        uses: pulumi/actions@v6
+        with:
+          command: up
+          stack-name: beatrizzcoan-org/prod
+          work-dir: pulumi
+          config-map: |
+            {
+              smtpUser: {value: "${{ secrets.SMTP_USER }}", secret: false},
+              smtpPassword: {value: "${{ secrets.SMTP_PASSWORD }}", secret: true},
+              jwtSecret: {value: "${{ secrets.JWT_SECRET }}", secret: true}
+            }
+        env:
+          PULUMI_ACCESS_TOKEN: ${{ secrets.PULUMI_ACCESS_TOKEN }}
