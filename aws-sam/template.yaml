@@ -1,7 +1,17 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+
 Parameters:
   DYNAMODB_ENDPOINT:
     Type: String
     Default: ""
+  JwtSecret:
+    Type: String
+    NoEcho: true
+    Description: Chave secreta longa e aleatoria para assinar os tokens JWT
+  GoogleClientId:
+    Type: String
+    Description: Client ID do Google OAuth utilizado no frontend
 
 Globals:
   Api:
@@ -9,6 +19,14 @@ Globals:
       AllowMethods: "'*'"
       AllowHeaders: "'Content-Type,Authorization'"
       AllowOrigin: "'*'"
+    Auth:
+      DefaultAuthorizer: JwtAuthorizer
+      Authorizers:
+        JwtAuthorizer:
+          FunctionArn: !GetAtt AuthorizerFunction.Arn
+          Identity:
+            Header: Authorization
+            ReauthorizeEvery: 300
   Function:
     Timeout: 30
     MemorySize: 256
@@ -17,40 +35,57 @@ Globals:
       - x86_64
     Environment:
       Variables:
-        DYNAMODB_ENDPOINT: ""
-        AWS_REGION: sa-east-1
-        AWS_DEFAULT_REGION: sa-east-1
-        AWS_ACCESS_KEY_ID: ""
-        AWS_SECRET_ACCESS_KEY: ""
+        DYNAMODB_ENDPOINT: !Ref DYNAMODB_ENDPOINT
 
 Resources:
   # =========================================================================
-  # Autenticar-se no sistema
+  # Autorizador JWT Centralizado
+  # =========================================================================
+  AuthorizerFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: authorizer/
+      Handler: app.lambda_handler
+      Environment:
+        Variables:
+          JWT_SECRET: !Ref JwtSecret
+
+  # =========================================================================
+  # Autenticar-se no sistema (Rota Pública)
   # =========================================================================
   LoginFunction:
     Type: AWS::Serverless::Function
     Properties:
       CodeUri: login/
-      Handler: app.handler
-      Runtime: nodejs24.x
+      Handler: app.lambda_handler
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: users
       Environment:
         Variables:
           TABLE_NAME: users
+          GOOGLE_CLIENT_ID: !Ref GoogleClientId
+          JWT_SECRET: !Ref JwtSecret
       Events:
         LoginPost:
           Type: Api
           Properties:
             Path: /login
             Method: post
+            Auth:
+              Authorizer: NONE
 
   # =========================================================================
-  # Gerenciar perfil
+  # Gerenciar perfil (Rotas Privadas)
   # =========================================================================
   GetProfileFunction:
     Type: AWS::Serverless::Function
     Properties:
       CodeUri: get_profile/
       Handler: app.lambda_handler
+      Policies:
+        - DynamoDBReadPolicy:
+            TableName: users
       Environment:
         Variables:
           TABLE_NAME: users
@@ -66,6 +101,9 @@ Resources:
     Properties:
       CodeUri: post_profile/
       Handler: app.lambda_handler
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: users
       Environment:
         Variables:
           TABLE_NAME: users
@@ -77,13 +115,16 @@ Resources:
             Method: post
 
   # =========================================================================
-  # Consultar e filtrar agenda
+  # Consultar e filtrar agenda (Rota Pública)
   # =========================================================================
   GetEventsFunction:
     Type: AWS::Serverless::Function
     Properties:
       CodeUri: get_events/
       Handler: app.lambda_handler
+      Policies:
+        - DynamoDBReadPolicy:
+            TableName: events
       Environment:
         Variables:
           TABLE_NAME: events
@@ -93,15 +134,20 @@ Resources:
           Properties:
             Path: /events
             Method: get
+            Auth:
+              Authorizer: NONE
 
   # =========================================================================
-  # Cadastrar evento
+  # Cadastrar evento (Rota Privada)
   # =========================================================================
   CreateEventFunction:
     Type: AWS::Serverless::Function
     Properties:
       CodeUri: post_event/
       Handler: app.lambda_handler
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: events
       Environment:
         Variables:
           TABLE_NAME: events
@@ -113,13 +159,16 @@ Resources:
             Method: post
 
   # =========================================================================
-  # Editar / Remover evento
+  # Editar / Remover evento (Rotas Privadas)
   # =========================================================================
   UpdateEventFunction:
     Type: AWS::Serverless::Function
     Properties:
       CodeUri: put_event/
       Handler: app.lambda_handler
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: events
       Environment:
         Variables:
           TABLE_NAME: events
@@ -135,6 +184,9 @@ Resources:
     Properties:
       CodeUri: delete_event/
       Handler: app.lambda_handler
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: events
       Environment:
         Variables:
           TABLE_NAME: events
@@ -146,13 +198,16 @@ Resources:
             Method: delete
 
   # =========================================================================
-  # Marcar interesse em evento
+  # Marcar interesse em evento (Rota Privada)
   # =========================================================================
   ToggleEventInterestFunction:
     Type: AWS::Serverless::Function
     Properties:
       CodeUri: post_event_interest/
       Handler: app.lambda_handler
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: events
       Environment:
         Variables:
           TABLE_NAME: events
@@ -172,6 +227,13 @@ Resources:
       CodeUri: send_notifications/
       Handler: app.lambda_handler
       Timeout: 120
+      Policies:
+        - DynamoDBReadPolicy:
+            TableName: events
+        - DynamoDBReadPolicy:
+            TableName: users
+        - DynamoDBCrudPolicy:
+            TableName: notifications
       Environment:
         Variables:
           EVENTS_TABLE: events
@@ -186,13 +248,16 @@ Resources:
             Enabled: true
 
   # =========================================================================
-  # Visualizar mapa e buscar pistas próximas
+  # Visualizar mapa e buscar pistas próximas (Rotas Públicas)
   # =========================================================================
   GetTracksFunction:
     Type: AWS::Serverless::Function
     Properties:
       CodeUri: get_tracks/
       Handler: app.lambda_handler
+      Policies:
+        - DynamoDBReadPolicy:
+            TableName: tracks
       Environment:
         Variables:
           TABLE_NAME: tracks
@@ -202,12 +267,17 @@ Resources:
           Properties:
             Path: /tracks
             Method: get
+            Auth:
+              Authorizer: NONE
 
   GetNearbyTracksFunction:
     Type: AWS::Serverless::Function
     Properties:
       CodeUri: get_nearby_tracks/
       Handler: app.lambda_handler
+      Policies:
+        - DynamoDBReadPolicy:
+            TableName: tracks
       Environment:
         Variables:
           TABLE_NAME: tracks
@@ -217,15 +287,20 @@ Resources:
           Properties:
             Path: /tracks/nearby
             Method: get
+            Auth:
+              Authorizer: NONE
 
   # =========================================================================
-  # Cadastrar pista
+  # Cadastrar pista (Rota Privada)
   # =========================================================================
   CreateTrackFunction:
     Type: AWS::Serverless::Function
     Properties:
       CodeUri: post_track/
       Handler: app.lambda_handler
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: tracks
       Environment:
         Variables:
           TABLE_NAME: tracks
@@ -237,16 +312,19 @@ Resources:
             Method: post
 
   # =========================================================================
-  # Avaliar pista
+  # Avaliar pista (Rota Privada)
   # =========================================================================
   RateTrackFunction:
     Type: AWS::Serverless::Function
     Properties:
       CodeUri: post_track_rating/
       Handler: app.lambda_handler
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: tracks
       Environment:
         Variables:
-          TABLE_NAME: track_ratings
+          TABLE_NAME: tracks
       Events:
         PostTrackRating:
           Type: Api
@@ -255,16 +333,19 @@ Resources:
             Method: post
 
   # =========================================================================
-  # Enviar foto da pista
+  # Enviar foto da pista (Rota Privada)
   # =========================================================================
   UploadTrackPhotoFunction:
     Type: AWS::Serverless::Function
     Properties:
       CodeUri: post_track_photo/
       Handler: app.lambda_handler
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: tracks
       Environment:
         Variables:
-          TABLE_NAME: track_photos
+          TABLE_NAME: tracks
       Events:
         PostTrackPhoto:
           Type: Api
@@ -273,13 +354,16 @@ Resources:
             Method: post
 
   # =========================================================================
-  # Visualizar detalhes da pista
+  # Visualizar detalhes da pista (Rota Pública)
   # =========================================================================
   GetTrackDetailsFunction:
     Type: AWS::Serverless::Function
     Properties:
       CodeUri: get_track_details/
       Handler: app.lambda_handler
+      Policies:
+        - DynamoDBReadPolicy:
+            TableName: tracks
       Environment:
         Variables:
           TABLE_NAME: tracks
@@ -289,18 +373,26 @@ Resources:
           Properties:
             Path: /tracks/{id}
             Method: get
+            Auth:
+              Authorizer: NONE
 
   # =========================================================================
-  # Visualizar histórico pessoal
+  # Visualizar histórico pessoal (Rota Privada)
   # =========================================================================
   GetUserHistoryFunction:
     Type: AWS::Serverless::Function
     Properties:
       CodeUri: get_user_history/
       Handler: app.lambda_handler
+      Policies:
+        - DynamoDBReadPolicy:
+            TableName: users
+        - DynamoDBReadPolicy:
+            TableName: events
       Environment:
         Variables:
           TABLE_NAME: users
+          EVENTS_TABLE: events
       Events:
         GetUserHistory:
           Type: Api
@@ -309,16 +401,19 @@ Resources:
             Method: get
 
   # =========================================================================
-  # Moderar conteúdo
+  # Moderar conteúdo (Rotas Privadas - Apenas role == 'admin')
   # =========================================================================
   GetModerationItemsFunction:
     Type: AWS::Serverless::Function
     Properties:
       CodeUri: get_admin_moderation/
       Handler: app.lambda_handler
+      Policies:
+        - DynamoDBReadPolicy:
+            TableName: tracks
       Environment:
         Variables:
-          TABLE_NAME: moderation
+          TABLE_NAME: tracks
       Events:
         GetModerationItems:
           Type: Api
@@ -331,9 +426,12 @@ Resources:
     Properties:
       CodeUri: post_admin_moderation/
       Handler: app.lambda_handler
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: tracks
       Environment:
         Variables:
-          TABLE_NAME: moderation
+          TABLE_NAME: tracks
       Events:
         PostModeration:
           Type: Api
