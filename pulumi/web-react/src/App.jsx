@@ -21,6 +21,17 @@ import TrackCard from "./components/TrackCard";
 import EventCard from "./components/EventCard";
 import Modals from "./components/Modals";
 
+const makePin = (cls) =>
+  L.divIcon({
+    className: "sz-pin-wrap",
+    html: `<span class="sz-pin ${cls}"></span>`,
+    iconSize: [28, 28],
+    iconAnchor: [14, 34],
+    popupAnchor: [0, -32],
+  });
+const trackPin = makePin("");
+const eventPin = makePin("sz-pin--event");
+
 delete L.Icon.Default.prototype._getIconUrl;
 L.Icon.Default.mergeOptions({
   iconUrl: markerIcon,
@@ -463,8 +474,8 @@ export default function App() {
             mapRef.current.removeLayer(tempMarkerRef.current);
           }
 
-          const tempMarker = L.marker([newLat, newLng], { opacity: 0.9 }).addTo(mapRef.current);
-          tempMarker.bindPopup(`📍 Local encontrado: <strong>${data[0].display_name.split(",")[0]}</strong>`).openPopup();
+          const tempMarker = L.marker([newLat, newLng], { icon: trackPin, opacity: 0.9 }).addTo(mapRef.current);
+          tempMarker.bindPopup(`Local encontrado: <strong>${data[0].display_name.split(",")[0]}</strong>`).openPopup();
           tempMarkerRef.current = tempMarker;
         }
       }
@@ -492,23 +503,23 @@ export default function App() {
         const type = track.type || track.tipo || "Street";
         const address = track.address || track.endereco || "";
 
-        const marker = L.marker([trackLat, trackLng]).addTo(layer);
+        const marker = L.marker([trackLat, trackLng], { icon: trackPin }).addTo(layer);
 
         const popupContainer = document.createElement("div");
         popupContainer.style.minWidth = "180px";
         popupContainer.innerHTML = `
-          <div style="font-family: sans-serif;">
-            <span style="font-size: 10px; font-weight: bold; text-transform: uppercase; color: #f39c12; letter-spacing: 0.5px;">Pista / Spot</span>
-            <strong style="font-size: 14px; display: block; color: #1e293b; margin-top: 2px;">${name}</strong>
-            <span style="color: #64748b; font-size: 12px; display: block;">Modalidade: ${type}</span>
-            ${address ? `<small style="color: #94a3b8; display: block; margin-top: 4px;">${address}</small>` : ""}
+          <div class="pop">
+            <span class="pop-kind">Pista</span>
+            <strong class="pop-title">${name}</strong>
+            <span class="pop-line">${type}</span>
+            ${address ? `<small class="pop-small">${address}</small>` : ""}
           </div>
         `;
 
         const btn = document.createElement("button");
         btn.type = "button";
         btn.textContent = "Ver Detalhes e Avaliar";
-        btn.style.cssText = "margin-top: 10px; padding: 6px 12px; font-size: 11px; background: #f39c12; color: #fff; border: none; border-radius: 6px; cursor: pointer; width: 100%; font-weight: 600;";
+        btn.className = "pop-btn";
 
         btn.onclick = (e) => {
           e.preventDefault();
@@ -530,23 +541,23 @@ export default function App() {
         const date = ev.date || ev.data || "Em breve";
         const location = ev.location || ev.local || "São José";
 
-        const marker = L.marker([evLat, evLng]).addTo(layer);
+        const marker = L.marker([evLat, evLng], { icon: eventPin }).addTo(layer);
 
         const popupContainer = document.createElement("div");
         popupContainer.style.minWidth = "180px";
         popupContainer.innerHTML = `
-          <div style="font-family: sans-serif;">
-            <span style="font-size: 10px; font-weight: bold; text-transform: uppercase; color: #3b82f6; letter-spacing: 0.5px;">Evento Agendado</span>
-            <strong style="font-size: 14px; display: block; color: #1e293b; margin-top: 2px;">${name}</strong>
-            <span style="color: #64748b; font-size: 12px; display: block;">📅 ${date}</span>
-            <small style="color: #94a3b8; display: block; margin-top: 4px;">📍 ${location}</small>
+          <div class="pop">
+            <span class="pop-kind pop-kind--event">Evento</span>
+            <strong class="pop-title">${name}</strong>
+            <span class="pop-line">${date}</span>
+            <small class="pop-small">${location}</small>
           </div>
         `;
 
         const btn = document.createElement("button");
         btn.type = "button";
         btn.textContent = "Tenho Interesse";
-        btn.style.cssText = "margin-top: 10px; padding: 6px 12px; font-size: 11px; background: #3b82f6; color: #fff; border: none; border-radius: 6px; cursor: pointer; width: 100%; font-weight: 600;";
+        btn.className = "pop-btn";
 
         btn.onclick = (e) => {
           e.preventDefault();
@@ -647,8 +658,8 @@ export default function App() {
         map.removeLayer(tempMarkerRef.current);
       }
 
-      const tempMarker = L.marker([e.latlng.lat, e.latlng.lng], { opacity: 0.85 }).addTo(map);
-      tempMarker.bindPopup("📍 Ponto selecionado! Clique em '+ Nova Pista' ou '+ Novo Evento' para cadastrar.").openPopup();
+      const tempMarker = L.marker([e.latlng.lat, e.latlng.lng], { icon: trackPin, opacity: 0.85 }).addTo(map);
+      tempMarker.bindPopup("Ponto selecionado. Clique em Nova pista ou Novo evento para cadastrar aqui.").openPopup();
       tempMarkerRef.current = tempMarker;
     });
 
@@ -1265,7 +1276,7 @@ export default function App() {
         {activeTab === "tracks" ? (
           <section className="section-container">
             <div className="section-header">
-              <h2>Pistas e Spots</h2>
+              <h2>Pistas e spots</h2>
               <span className="count-tag">{tracks.filter(isValidTrack).length} locais no mapa</span>
             </div>
 
@@ -1285,7 +1296,7 @@ export default function App() {
         ) : (
           <section className="section-container">
             <div className="section-header">
-              <h2>Eventos e Campeonatos</h2>
+              <h2>Eventos e campeonatos</h2>
               <span className="count-tag">{events.filter(isValidEvent).length} eventos no mapa</span>
             </div>
 

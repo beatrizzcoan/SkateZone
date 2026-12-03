@@ -1,66 +1,74 @@
+const MONTHS = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
+
 export default function EventCard({ event, userId, canModify, onInterest, onOpenEdit, onDelete }) {
   const evId = event.id || event.event_id;
   const interestedList = event.interested_users || [];
   const isUserInterested = Boolean(userId && interestedList.some((u) => u.id === userId));
 
-  return (
-    <div className="info-card event-card">
-      <div className="card-top">
-        <span className="date-badge">📅 {event.date || event.data}</span>
-        <h3>{event.name || event.titulo}</h3>
-        <p className="address-text">📍 {event.location || event.local}</p>
-        {event.description && <p className="desc-text">{event.description}</p>}
-      </div>
+  const rawDate = event.date || event.data || "";
+  const parts = /^(\d{4})-(\d{2})-(\d{2})/.exec(rawDate);
+  const day = parts ? String(Number(parts[3])) : null;
+  const month = parts ? MONTHS[Number(parts[2]) - 1] : null;
 
-      <div style={{ marginTop: "10px", paddingTop: "8px", borderTop: "1px solid #334155" }}>
-        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: "6px" }}>
-          <span style={{ fontSize: "11px", color: "#cbd5e1", fontWeight: "600" }}>
-            👥 {interestedList.length} {interestedList.length === 1 ? "interessado" : "interessados"}
+  return (
+    <article className="card card--event">
+      <div className="card-body">
+        <div className="event-head">
+          <div className="event-date">
+            {day ? (
+              <>
+                <span className="event-day">{day}</span>
+                <span className="event-month">{month}</span>
+              </>
+            ) : (
+              <span className="event-month">{rawDate || "Em breve"}</span>
+            )}
+          </div>
+          <div className="event-info">
+            <h3>{event.name || event.titulo}</h3>
+            <p className="card-meta">{event.location || event.local}</p>
+          </div>
+        </div>
+
+        {event.description && <p className="card-desc">{event.description}</p>}
+
+        <div className="event-people">
+          {interestedList.length > 0 && (
+            <div className="avatar-stack">
+              {interestedList.slice(0, 6).map((u, idx) => (
+                <img
+                  key={u.id || idx}
+                  src={u.picture || "https://lh3.googleusercontent.com/a/default-user"}
+                  alt={u.name}
+                  title={u.name}
+                />
+              ))}
+            </div>
+          )}
+          <span>
+            {interestedList.length === 0
+              ? "Seja o primeiro a marcar"
+              : `${interestedList.length} ${interestedList.length === 1 ? "interessado" : "interessados"}`}
           </span>
         </div>
-
-        {interestedList.length > 0 && (
-          <div style={{ display: "flex", alignItems: "center", gap: "4px", flexWrap: "wrap", marginBottom: "10px" }}>
-            {interestedList.map((u, idx) => (
-              <img
-                key={u.id || idx}
-                src={u.picture || "https://lh3.googleusercontent.com/a/default-user"}
-                alt={u.name}
-                title={u.name}
-                style={{
-                  width: "24px",
-                  height: "24px",
-                  borderRadius: "50%",
-                  border: "1.5px solid #3b82f6",
-                  objectFit: "cover"
-                }}
-              />
-            ))}
-          </div>
-        )}
-
-        <button
-          type="button"
-          className="btn-event-interest"
-          style={{
-            background: isUserInterested ? "#22c55e" : "#3b82f6",
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            gap: "6px"
-          }}
-          onClick={() => onInterest(evId)}
-        >
-          {isUserInterested ? "✓ Interesse Confirmado" : "Tenho Interesse"}
-        </button>
       </div>
 
-      {canModify && (
-        <div style={{ display: "flex", gap: "6px", width: "100%", marginTop: "8px" }}>
-          <button type="button" className="btn-card-edit" style={{ flex: 1 }} onClick={() => onOpenEdit(event)}>Editar</button>
-          <button type="button" className="btn-card-del" style={{ flex: 1 }} onClick={() => onDelete(event)}>Excluir</button>
-        </div>
-      )}
-    </div>
+      <div className="card-actions">
+        <button
+          type="button"
+          className={`btn btn-block ${isUserInterested ? "btn-ghost" : "btn-red"}`}
+          aria-pressed={isUserInterested}
+          onClick={() => onInterest(evId)}
+        >
+          {isUserInterested ? "✓ Interesse confirmado" : "Tenho interesse"}
+        </button>
+        {canModify && (
+          <>
+            <button type="button" className="btn btn-ghost" onClick={() => onOpenEdit(event)}>Editar</button>
+            <button type="button" className="btn btn-danger" onClick={() => onDelete(event)}>Excluir</button>
+          </>
+        )}
+      </div>
+    </article>
   );
 }

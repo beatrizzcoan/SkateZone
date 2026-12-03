@@ -59,15 +59,15 @@ export default function Modals({
 
   const getBadgeStyle = (actionType) => {
     if (actionType?.includes("Exclu")) {
-      return { background: "#ef4444", color: "#ffffff" };
+      return { background: "var(--red)", color: "var(--paper)" };
     }
     if (actionType?.includes("Atualiz") || actionType?.includes("Edit")) {
-      return { background: "#3b82f6", color: "#ffffff" };
+      return { background: "var(--red)", color: "var(--paper)" };
     }
     if (actionType?.includes("Cadastrad") || actionType?.includes("Criad") || actionType?.includes("Enviad")) {
-      return { background: "#10b981", color: "#ffffff" };
+      return { background: "var(--ok)", color: "var(--paper)" };
     }
-    return { background: "#374151", color: "#9ca3af" };
+    return { background: "var(--line-strong)", color: "var(--muted)" };
   };
 
   const currentUserId = getUserId ? getUserId() : (user?.id || user?.user_id || user?.sub || "");
@@ -105,7 +105,7 @@ export default function Modals({
                 position: "absolute",
                 top: "-15px",
                 right: "-15px",
-                background: "#ef4444",
+                background: "var(--red)",
                 color: "#fff",
                 border: "2px solid #fff",
                 borderRadius: "50%",
@@ -151,36 +151,36 @@ export default function Modals({
 
       {activeModal === "history" && (
         <div className="modal-overlay">
-          <div className="modal-card modal-wide" style={{ padding: "24px", borderRadius: "14px", background: "#111827", color: "#f9fafb", maxWidth: "580px", width: "100%" }}>
-            <h2 style={{ fontSize: "20px", fontWeight: "700", marginBottom: "4px", color: "#ffffff" }}>
+          <div className="modal-card modal-wide" style={{ padding: "24px", borderRadius: "14px", background: "var(--ink)", color: "var(--paper)", maxWidth: "580px", width: "100%" }}>
+            <h2 style={{ fontSize: "20px", fontWeight: "700", marginBottom: "4px", color: "var(--paper)" }}>
               Meu Histórico de Atividades
             </h2>
-            <p style={{ fontSize: "13px", color: "#9ca3af", marginTop: 0, marginBottom: "16px" }}>
+            <p style={{ fontSize: "13px", color: "var(--muted)", marginTop: 0, marginBottom: "16px" }}>
               Log detalhado de todas as suas edições, criações, envios e exclusões no SkateZone
             </p>
 
             {userHistory.loading ? (
-              <p style={{ fontSize: "13px", color: "#9ca3af" }}>Carregando histórico...</p>
+              <p style={{ fontSize: "13px", color: "var(--muted)" }}>Carregando histórico...</p>
             ) : (!userHistory.activities || userHistory.activities.length === 0) ? (
-              <div style={{ background: "#1f2937", padding: "20px", borderRadius: "10px", textAlign: "center", border: "1px solid #374151" }}>
-                <p style={{ fontSize: "14px", color: "#9ca3af", margin: 0 }}>Nenhuma atividade registrada ainda.</p>
-                <small style={{ fontSize: "12px", color: "#6b7280" }}>Suas interações e modificações serão listadas aqui.</small>
+              <div style={{ background: "var(--panel-2)", padding: "20px", borderRadius: "10px", textAlign: "center", border: "1px solid var(--line-strong)" }}>
+                <p style={{ fontSize: "14px", color: "var(--muted)", margin: 0 }}>Nenhuma atividade registrada ainda.</p>
+                <small style={{ fontSize: "12px", color: "var(--muted-2)" }}>Suas interações e modificações serão listadas aqui.</small>
               </div>
             ) : (
               <div style={{ display: "flex", flexDirection: "column", gap: "10px", maxHeight: "340px", overflowY: "auto", paddingRight: "4px" }}>
                 {userHistory.activities.map((act, idx) => (
-                  <div key={idx} style={{ background: "#1f2937", padding: "12px 14px", borderRadius: "8px", border: "1px solid #374151", display: "flex", alignItems: "center", gap: "12px" }}>
-                    <div style={{ fontSize: "18px", width: "34px", height: "34px", background: "#111827", borderRadius: "50%", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
+                  <div key={idx} style={{ background: "var(--panel-2)", padding: "12px 14px", borderRadius: "8px", border: "1px solid var(--line-strong)", display: "flex", alignItems: "center", gap: "12px" }}>
+                    <div style={{ fontSize: "18px", width: "34px", height: "34px", background: "var(--ink)", borderRadius: "50%", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
                       {act.icon}
                     </div>
                     <div style={{ flex: 1 }}>
                       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "3px" }}>
-                        <span style={{ fontSize: "13px", fontWeight: "600", color: "#f9fafb" }}>{act.title}</span>
+                        <span style={{ fontSize: "13px", fontWeight: "600", color: "var(--paper)" }}>{act.title}</span>
                         <span style={{ fontSize: "10px", fontWeight: "700", padding: "2px 8px", borderRadius: "4px", ...getBadgeStyle(act.type) }}>
                           {act.type}
                         </span>
                       </div>
-                      <p style={{ fontSize: "12px", color: "#9ca3af", margin: 0 }}>{act.details}</p>
+                      <p style={{ fontSize: "12px", color: "var(--muted)", margin: 0 }}>{act.details}</p>
                     </div>
                   </div>
                 ))}
@@ -188,7 +188,7 @@ export default function Modals({
             )}
 
             <div className="modal-actions" style={{ marginTop: "20px", display: "flex", justifyContent: "flex-end" }}>
-              <button type="button" className="btn-sec" style={{ padding: "8px 20px", background: "#374151", color: "#fff", border: "none", borderRadius: "6px", cursor: "pointer", fontSize: "13px" }} onClick={() => setActiveModal(null)}>Fechar</button>
+              <button type="button" className="btn-sec" style={{ padding: "8px 20px", background: "var(--line-strong)", color: "#fff", border: "none", borderRadius: "6px", cursor: "pointer", fontSize: "13px" }} onClick={() => setActiveModal(null)}>Fechar</button>
             </div>
           </div>
         </div>
@@ -225,7 +225,7 @@ export default function Modals({
                   type="button"
                   onClick={handleGeocodeAddress}
                   disabled={geocodingLoading}
-                  style={{ padding: "8px 12px", background: "#3b82f6", color: "#fff", border: "none", borderRadius: "6px", cursor: "pointer", fontSize: "12px", whiteSpace: "nowrap" }}
+                  style={{ padding: "8px 12px", background: "var(--red)", color: "#fff", border: "none", borderRadius: "6px", cursor: "pointer", fontSize: "12px", whiteSpace: "nowrap" }}
                 >
                   {geocodingLoading ? "Buscando..." : "🔍 Localizar"}
                 </button>
@@ -266,7 +266,7 @@ export default function Modals({
             </div>
             <div className="modal-actions">
               <button type="button" className="btn-sec" onClick={() => setActiveModal(null)}>Cancelar</button>
-              <button type="button" className="btn-primary" style={{ background: "#3b82f6" }} onClick={handleCreateEvent}>Cadastrar Evento</button>
+              <button type="button" className="btn-primary" style={{ background: "var(--red)" }} onClick={handleCreateEvent}>Cadastrar Evento</button>
             </div>
           </div>
         </div>
@@ -324,40 +324,40 @@ export default function Modals({
 
       {activeModal === "track_details" && selectedTrack && (
         <div className="modal-overlay">
-          <div className="modal-card modal-wide" style={{ padding: "24px", borderRadius: "14px", background: "#111827", color: "#f9fafb" }}>
+          <div className="modal-card modal-wide" style={{ padding: "24px", borderRadius: "14px", background: "var(--ink)", color: "var(--paper)" }}>
             
             {/* CABEÇALHO DA PISTA */}
             <div className="modal-header-flex" style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: "16px" }}>
               <div>
-                <span style={{ fontSize: "11px", fontWeight: "700", textTransform: "uppercase", background: "#f39c12", color: "#111827", padding: "3px 8px", borderRadius: "4px", letterSpacing: "0.5px" }}>
+                <span style={{ fontSize: "11px", fontWeight: "700", textTransform: "uppercase", background: "var(--paper)", color: "var(--ink)", padding: "3px 8px", borderRadius: "4px", letterSpacing: "0.5px" }}>
                   {selectedTrack.type || selectedTrack.tipo || "Street"}
                 </span>
-                <h2 style={{ fontSize: "20px", fontWeight: "700", marginTop: "8px", marginBottom: "4px", color: "#ffffff" }}>
+                <h2 style={{ fontSize: "20px", fontWeight: "700", marginTop: "8px", marginBottom: "4px", color: "var(--paper)" }}>
                   {selectedTrack.name || selectedTrack.nome}
                 </h2>
-                <p style={{ fontSize: "13px", color: "#9ca3af", margin: 0, display: "flex", alignItems: "center", gap: "4px" }}>
+                <p style={{ fontSize: "13px", color: "var(--muted)", margin: 0, display: "flex", alignItems: "center", gap: "4px" }}>
                   📍 {selectedTrack.address || selectedTrack.endereco}
                 </p>
               </div>
               
               {canModifyItem(selectedTrack) && (
                 <div className="action-btns-mini" style={{ display: "flex", gap: "6px" }}>
-                  <button type="button" className="btn-edit" style={{ padding: "6px 12px", fontSize: "12px", background: "#374151", color: "#fff", border: "none", borderRadius: "6px", cursor: "pointer" }} onClick={() => handleOpenEditTrack(selectedTrack)}>Editar</button>
-                  <button type="button" className="btn-del" style={{ padding: "6px 12px", fontSize: "12px", background: "#ef4444", color: "#fff", border: "none", borderRadius: "6px", cursor: "pointer" }} onClick={() => handleDeleteTrack(selectedTrack)}>Excluir</button>
+                  <button type="button" className="btn-edit" style={{ padding: "6px 12px", fontSize: "12px", background: "var(--line-strong)", color: "#fff", border: "none", borderRadius: "6px", cursor: "pointer" }} onClick={() => handleOpenEditTrack(selectedTrack)}>Editar</button>
+                  <button type="button" className="btn-del" style={{ padding: "6px 12px", fontSize: "12px", background: "var(--red)", color: "#fff", border: "none", borderRadius: "6px", cursor: "pointer" }} onClick={() => handleDeleteTrack(selectedTrack)}>Excluir</button>
                 </div>
               )}
             </div>
 
             {/* SEÇÃO GALERIA DE FOTOS */}
-            <div style={{ background: "#1f2937", padding: "16px", borderRadius: "10px", marginBottom: "20px" }}>
+            <div style={{ background: "var(--panel-2)", padding: "16px", borderRadius: "10px", marginBottom: "20px" }}>
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "10px" }}>
-                <h3 style={{ fontSize: "14px", fontWeight: "600", margin: 0, color: "#f39c12", display: "flex", alignItems: "center", gap: "6px" }}>
+                <h3 style={{ fontSize: "14px", fontWeight: "600", margin: 0, color: "var(--paper)", display: "flex", alignItems: "center", gap: "6px" }}>
                   📷 Galeria de Fotos
                 </h3>
               </div>
 
               {(!selectedTrack.images || selectedTrack.images.length === 0) ? (
-                <p style={{ fontSize: "13px", color: "#9ca3af", fontStyle: "italic", margin: "0 0 12px 0" }}>Nenhuma foto enviada para esta pista ainda.</p>
+                <p style={{ fontSize: "13px", color: "var(--muted)", fontStyle: "italic", margin: "0 0 12px 0" }}>Nenhuma foto enviada para esta pista ainda.</p>
               ) : (
                 <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(110px, 1fr))", gap: "10px", marginBottom: "12px", maxHeight: "180px", overflowY: "auto", paddingRight: "4px" }}>
                   {selectedTrack.images.map((imgObj, idx) => {
@@ -365,7 +365,7 @@ export default function Modals({
                     const canDelete = canDeleteImage(imgObj, selectedTrack);
 
                     return (
-                      <div key={idx} style={{ position: "relative", borderRadius: "8px", overflow: "hidden", border: "1px solid #374151", cursor: "pointer" }}>
+                      <div key={idx} style={{ position: "relative", borderRadius: "8px", overflow: "hidden", border: "1px solid var(--line-strong)", cursor: "pointer" }}>
                         <img
                           src={imgUrl}
                           alt={`Foto ${idx + 1}`}
@@ -410,17 +410,17 @@ export default function Modals({
               {/* UPLOAD DE FOTO GALERIA */}
               {user ? (
                 <div style={{ marginTop: "8px" }}>
-                  <label style={{ display: "inline-flex", alignItems: "center", gap: "8px", background: "#374151", color: "#e5e7eb", padding: "8px 12px", borderRadius: "6px", fontSize: "12px", cursor: "pointer", fontWeight: "500" }}>
+                  <label style={{ display: "inline-flex", alignItems: "center", gap: "8px", background: "var(--line-strong)", color: "var(--paper)", padding: "8px 12px", borderRadius: "6px", fontSize: "12px", cursor: "pointer", fontWeight: "500" }}>
                     📤 Escolher imagem
                     <input type="file" accept="image/*" onChange={handleDetailImageUpload} style={{ display: "none" }} />
                   </label>
                   
                   {detailImageUpload && (
                     <div style={{ display: "flex", alignItems: "center", gap: "10px", marginTop: "10px" }}>
-                      <span style={{ fontSize: "12px", color: "#10b981", fontWeight: "500" }}>✓ Imagem selecionada</span>
+                      <span style={{ fontSize: "12px", color: "var(--ok)", fontWeight: "500" }}>✓ Imagem selecionada</span>
                       <button
                         type="button"
-                        style={{ padding: "6px 14px", fontSize: "12px", background: "#f39c12", color: "#111827", border: "none", borderRadius: "6px", cursor: "pointer", fontWeight: "600" }}
+                        style={{ padding: "6px 14px", fontSize: "12px", background: "var(--paper)", color: "var(--ink)", border: "none", borderRadius: "6px", cursor: "pointer", fontWeight: "600" }}
                         onClick={handleAddTrackImage}
                       >
                         Enviar Foto
@@ -429,37 +429,37 @@ export default function Modals({
                   )}
                 </div>
               ) : (
-                <p style={{ fontSize: "12px", color: "#6b7280", margin: 0 }}>Faça login para adicionar fotos a esta pista.</p>
+                <p style={{ fontSize: "12px", color: "var(--muted-2)", margin: 0 }}>Faça login para adicionar fotos a esta pista.</p>
               )}
             </div>
 
             {/* SEÇÃO AVALIAÇÕES */}
             <div style={{ marginBottom: "20px" }}>
-              <h3 style={{ fontSize: "15px", fontWeight: "600", color: "#ffffff", marginBottom: "12px" }}>
+              <h3 style={{ fontSize: "15px", fontWeight: "600", color: "var(--paper)", marginBottom: "12px" }}>
                 Comentários e Avaliações
               </h3>
 
               {ratingsLoading ? (
-                <p style={{ fontSize: "13px", color: "#9ca3af" }}>Carregando avaliações...</p>
+                <p style={{ fontSize: "13px", color: "var(--muted)" }}>Carregando avaliações...</p>
               ) : trackRatings.length === 0 ? (
-                <p style={{ fontSize: "13px", color: "#9ca3af", fontStyle: "italic" }}>Nenhuma avaliação cadastrada ainda. Seja o primeiro a opinar!</p>
+                <p style={{ fontSize: "13px", color: "var(--muted)", fontStyle: "italic" }}>Nenhuma avaliação cadastrada ainda. Seja o primeiro a opinar!</p>
               ) : (
                 <div style={{ display: "flex", flexDirection: "column", gap: "10px", maxHeight: "220px", overflowY: "auto", paddingRight: "4px" }}>
                   {trackRatings.map((item, idx) => {
                     const isMyComment = currentUserId && item.user_id && currentUserId === item.user_id;
 
                     return (
-                      <div key={idx} style={{ background: "#1f2937", padding: "12px", borderRadius: "8px", border: "1px solid #374151" }}>
+                      <div key={idx} style={{ background: "var(--panel-2)", padding: "12px", borderRadius: "8px", border: "1px solid var(--line-strong)" }}>
                         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: item.comment ? "6px" : "0" }}>
-                          <span style={{ fontSize: "13px", fontWeight: "600", color: "#f9fafb" }}>{item.user_name || "Skatista"}</span>
+                          <span style={{ fontSize: "13px", fontWeight: "600", color: "var(--paper)" }}>{item.user_name || "Skatista"}</span>
                           <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-                            <span style={{ fontSize: "13px", color: "#f39c12" }}>{"⭐".repeat(Number(item.rating) || 5)}</span>
+                            <span style={{ fontSize: "13px", color: "var(--paper)" }}>{"★".repeat(Number(item.rating) || 5)}</span>
                             {isMyComment && (
                               <button
                                 type="button"
                                 onClick={() => handleDeleteRating(item)}
                                 title="Excluir meu comentário"
-                                style={{ background: "transparent", border: "none", color: "#ef4444", cursor: "pointer", fontSize: "14px", padding: "0 2px" }}
+                                style={{ background: "transparent", border: "none", color: "var(--red-text)", cursor: "pointer", fontSize: "14px", padding: "0 2px" }}
                               >
                                 🗑️
                               </button>
@@ -467,14 +467,14 @@ export default function Modals({
                           </div>
                         </div>
 
-                        {item.comment && <p style={{ fontSize: "13px", color: "#d1d5db", margin: 0 }}>"{item.comment}"</p>}
+                        {item.comment && <p style={{ fontSize: "13px", color: "var(--text-2)", margin: 0 }}>"{item.comment}"</p>}
 
                         {item.image_url && (
                           <div style={{ marginTop: "8px" }}>
                             <img
                               src={item.image_url}
                               alt="Foto da avaliação"
-                              style={{ width: "80px", height: "80px", objectFit: "cover", borderRadius: "6px", cursor: "pointer", border: "1px solid #374151" }}
+                              style={{ width: "80px", height: "80px", objectFit: "cover", borderRadius: "6px", cursor: "pointer", border: "1px solid var(--line-strong)" }}
                               onClick={() => setExpandedImage(item.image_url)}
                             />
                           </div>
@@ -487,19 +487,19 @@ export default function Modals({
             </div>
 
             {/* FORMULÁRIO DE AVALIAÇÃO COM BOTÃO DE FOTO ESTILIZADO */}
-            <div style={{ background: "#1f2937", padding: "16px", borderRadius: "10px", marginBottom: "16px" }}>
-              <h3 style={{ fontSize: "14px", fontWeight: "600", color: "#ffffff", marginTop: 0, marginBottom: "12px" }}>
+            <div style={{ background: "var(--panel-2)", padding: "16px", borderRadius: "10px", marginBottom: "16px" }}>
+              <h3 style={{ fontSize: "14px", fontWeight: "600", color: "var(--paper)", marginTop: 0, marginBottom: "12px" }}>
                 Avaliar Pista
               </h3>
 
               {user ? (
                 <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
                   <div>
-                    <label style={{ fontSize: "12px", color: "#9ca3af", display: "block", marginBottom: "4px" }}>Nota (1 a 5 estrelas)</label>
+                    <label style={{ fontSize: "12px", color: "var(--muted)", display: "block", marginBottom: "4px" }}>Nota (1 a 5 estrelas)</label>
                     <select
                       value={ratingScore}
                       onChange={(e) => setRatingScore(e.target.value)}
-                      style={{ width: "100%", padding: "8px 10px", background: "#111827", color: "#fff", border: "1px solid #374151", borderRadius: "6px", fontSize: "13px" }}
+                      style={{ width: "100%", padding: "8px 10px", background: "var(--ink)", color: "#fff", border: "1px solid var(--line-strong)", borderRadius: "6px", fontSize: "13px" }}
                     >
                       <option value="5">⭐⭐⭐⭐⭐ (5/5)</option>
                       <option value="4">⭐⭐⭐⭐ (4/5)</option>
@@ -510,27 +510,27 @@ export default function Modals({
                   </div>
 
                   <div>
-                    <label style={{ fontSize: "12px", color: "#9ca3af", display: "block", marginBottom: "4px" }}>Comentário</label>
+                    <label style={{ fontSize: "12px", color: "var(--muted)", display: "block", marginBottom: "4px" }}>Comentário</label>
                     <textarea
                       value={ratingComment}
                       onChange={(e) => setRatingComment(e.target.value)}
                       placeholder="Como está o piso e os obstáculos?"
                       rows="2"
-                      style={{ width: "100%", padding: "8px 10px", background: "#111827", color: "#fff", border: "1px solid #374151", borderRadius: "6px", fontSize: "13px", resize: "vertical" }}
+                      style={{ width: "100%", padding: "8px 10px", background: "var(--ink)", color: "#fff", border: "1px solid var(--line-strong)", borderRadius: "6px", fontSize: "13px", resize: "vertical" }}
                     ></textarea>
                   </div>
 
                   <div>
-                    <label style={{ fontSize: "12px", color: "#9ca3af", display: "block", marginBottom: "6px" }}>Anexar foto à avaliação (Opcional)</label>
-                    <label style={{ display: "inline-flex", alignItems: "center", gap: "8px", background: "#374151", color: "#e5e7eb", padding: "8px 12px", borderRadius: "6px", fontSize: "12px", cursor: "pointer", fontWeight: "500" }}>
+                    <label style={{ fontSize: "12px", color: "var(--muted)", display: "block", marginBottom: "6px" }}>Anexar foto à avaliação (Opcional)</label>
+                    <label style={{ display: "inline-flex", alignItems: "center", gap: "8px", background: "var(--line-strong)", color: "var(--paper)", padding: "8px 12px", borderRadius: "6px", fontSize: "12px", cursor: "pointer", fontWeight: "500" }}>
                       📷 Anexar foto
                       <input type="file" accept="image/*" onChange={handleRatingImageUpload} style={{ display: "none" }} />
                     </label>
 
                     {ratingImage && (
                       <div style={{ display: "flex", alignItems: "center", gap: "10px", marginTop: "8px" }}>
-                        <img src={ratingImage} alt="Preview da foto do comentário" style={{ width: "50px", height: "50px", objectFit: "cover", borderRadius: "6px", border: "1px solid #374151" }} />
-                        <span style={{ fontSize: "12px", color: "#10b981", fontWeight: "500" }}>✓ Foto anexada</span>
+                        <img src={ratingImage} alt="Preview da foto do comentário" style={{ width: "50px", height: "50px", objectFit: "cover", borderRadius: "6px", border: "1px solid var(--line-strong)" }} />
+                        <span style={{ fontSize: "12px", color: "var(--ok)", fontWeight: "500" }}>✓ Foto anexada</span>
                       </div>
                     )}
                   </div>
@@ -538,13 +538,13 @@ export default function Modals({
                   <button
                     type="button"
                     onClick={handleRateTrack}
-                    style={{ width: "100%", padding: "10px", background: "#f39c12", color: "#111827", border: "none", borderRadius: "6px", fontWeight: "700", fontSize: "13px", cursor: "pointer", marginTop: "4px" }}
+                    style={{ width: "100%", padding: "10px", background: "var(--paper)", color: "var(--ink)", border: "none", borderRadius: "6px", fontWeight: "700", fontSize: "13px", cursor: "pointer", marginTop: "4px" }}
                   >
                     Enviar Avaliação
                   </button>
                 </div>
               ) : (
-                <p style={{ fontSize: "12px", color: "#9ca3af", margin: 0 }}>Faça login com sua conta do Google para avaliar esta pista.</p>
+                <p style={{ fontSize: "12px", color: "var(--muted)", margin: 0 }}>Faça login com sua conta do Google para avaliar esta pista.</p>
               )}
             </div>
 
@@ -552,7 +552,7 @@ export default function Modals({
               <button
                 type="button"
                 onClick={() => setActiveModal(null)}
-                style={{ padding: "8px 20px", background: "#374151", color: "#fff", border: "none", borderRadius: "6px", cursor: "pointer", fontSize: "13px", fontWeight: "500" }}
+                style={{ padding: "8px 20px", background: "var(--line-strong)", color: "#fff", border: "none", borderRadius: "6px", cursor: "pointer", fontSize: "13px", fontWeight: "500" }}
               >
                 Fechar
               </button>

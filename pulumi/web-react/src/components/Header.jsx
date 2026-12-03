@@ -14,61 +14,48 @@ export default function Header({
   setStatusMsg
 }) {
   return (
-    <header className="skatezone-header">
-      <div className="header-brand">
-        <div className="logo-badge">SZ</div>
-        <div>
-          <h1>SkateZone</h1>
-          <p>Plataforma da Comunidade de Skate — Grande Florianópolis</p>
-        </div>
-      </div>
+    <header className="sz-header">
+      <a className="sz-brand" href="/" aria-label="SkateZone, página inicial">
+        <img src="/logo.png" alt="SkateZone" />
+      </a>
 
-      <nav className="header-tabs">
+      <nav className="sz-tabs" aria-label="Seções do site">
         <button
           type="button"
-          className={`tab-btn ${activeTab === "tracks" ? "active" : ""}`}
+          className={`sz-tab ${activeTab === "tracks" ? "active" : ""}`}
+          aria-current={activeTab === "tracks" ? "page" : undefined}
           onClick={() => setActiveTab("tracks")}
         >
-          🛹 Pistas e Spots ({tracksCount})
+          Pistas e spots <span className="sz-count">{tracksCount}</span>
         </button>
         <button
           type="button"
-          className={`tab-btn ${activeTab === "events" ? "active" : ""}`}
+          className={`sz-tab ${activeTab === "events" ? "active" : ""}`}
+          aria-current={activeTab === "events" ? "page" : undefined}
           onClick={() => setActiveTab("events")}
         >
-          🏆 Agenda de Eventos ({eventsCount})
+          Agenda de eventos <span className="sz-count">{eventsCount}</span>
         </button>
       </nav>
 
-      <div className="header-actions">
-        {activeTab === "tracks" ? (
-          <button type="button" className="btn-create-track" onClick={onOpenCreateModal}>
-            + Nova Pista
-          </button>
-        ) : (
-          <button
-            type="button"
-            className="btn-create-track"
-            style={{ background: "#3b82f6" }}
-            onClick={onOpenCreateModal}
-          >
-            + Novo Evento
-          </button>
-        )}
+      <div className="sz-actions">
+        <button type="button" className="btn btn-red" onClick={onOpenCreateModal}>
+          {activeTab === "tracks" ? "Nova pista" : "Novo evento"}
+        </button>
 
         {user ? (
-          <div className="user-profile">
-            {user.picture && <img src={user.picture} alt={user.name} className="user-avatar" />}
-            <div className="user-info">
-              <span className="user-name">{user.name}</span>
-              <span className="user-role">{user.role === "admin" ? "Administrador" : "Skatista"}</span>
+          <div className="sz-user">
+            {user.picture && <img src={user.picture} alt="" />}
+            <div className="sz-user-info">
+              <span className="sz-user-name">{user.name}</span>
+              <span className="sz-user-role">{user.role === "admin" ? "Administrador" : "Skatista"}</span>
             </div>
-            <button type="button" className="btn-sec" onClick={onOpenProfile}>Perfil</button>
-            <button type="button" className="btn-sec" onClick={onFetchHistory}>Histórico</button>
-            <button type="button" className="btn-logout" onClick={onLogout}>Sair</button>
+            <button type="button" className="btn btn-sec" onClick={onOpenProfile}>Perfil</button>
+            <button type="button" className="btn btn-sec" onClick={onFetchHistory}>Histórico</button>
+            <button type="button" className="btn btn-logout" onClick={onLogout}>Sair</button>
           </div>
         ) : (
-          <GoogleLogin onSuccess={onGoogleSuccess} onError={() => setStatusMsg("Falha no login")} />
+          <GoogleLogin onSuccess={onGoogleSuccess} onError={() => setStatusMsg("Falha no login")} theme="filled_black" shape="rectangular" />
         )}
       </div>
     </header>
