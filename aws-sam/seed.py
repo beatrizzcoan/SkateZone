@@ -82,11 +82,26 @@ def populate():
                     "local": local,
                     "data": data,
                     "descricao": desc,
+                    "interested_users": {"user-test-1"},
                 }
             )
         print(f"-> {len(EVENTOS)} eventos inseridos com sucesso.")
     except Exception as e:
         print(f"Erro ao popular eventos: {e}")
+
+    try:
+        users_table = dynamodb.Table("users")
+        users_table.put_item(
+            Item={
+                "id": "user-test-1",
+                "email": "skater@example.com",
+                "name": "Skatista de Teste",
+                "role": "user",
+            }
+        )
+        print("-> usuário de teste inserido com sucesso.")
+    except Exception as e:
+        print(f"Erro ao popular usuários: {e}")
 
 
 if __name__ == "__main__":
