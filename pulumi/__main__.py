@@ -36,6 +36,13 @@ users_table = aws.dynamodb.Table(
     billing_mode="PAY_PER_REQUEST",
 )
 
+notifications_table = aws.dynamodb.Table(
+    "skatezone-notifications",
+    attributes=[aws.dynamodb.TableAttributeArgs(name="id", type="S")],
+    hash_key="id",
+    billing_mode="PAY_PER_REQUEST",
+)
+
 # --- IAM Role & Policies ---
 lambda_role = aws.iam.Role(
     "skatezone-lambda-role",
@@ -63,7 +70,7 @@ aws.iam.RolePolicy(
     "skatezone-dynamodb-policy",
     role=lambda_role.id,
     policy=pulumi.Output.all(
-        tracks_table.arn, events_table.arn, users_table.arn
+        tracks_table.arn, events_table.arn, users_table.arn, notifications_table.arn
     ).apply(
         lambda arns: json.dumps(
             {
@@ -88,7 +95,6 @@ aws.iam.RolePolicy(
     ),
 )
 
-# --- HTTP API Gateway ---
 api = aws.apigatewayv2.Api("skatezone-api", protocol_type="HTTP")
 
 aws.apigatewayv2.Stage(
@@ -208,11 +214,42 @@ get_admin_moderation_fn = create_route_function(
 post_admin_moderation_fn = create_route_function(
     "skatezone-post-admin-moderation", "POST", "/admin/moderation", "../aws-sam/post_admin_moderation", {"TABLE_NAME": tracks_table.name}
 )
-send_notifications_fn = create_route_function(
-    "skatezone-send-notifications", "POST", "/notifications", "../aws-sam/send_notifications", {"TABLE_NAME": users_table.name}
+send_notifications_fn = aws.lambda_.Function(
+    "skatezone-send-notifications",
+    role=lambda_role.arn,
+    runtime=aws.lambda_.Runtime.PYTHON3D11,
+    handler="app.lambda_handler",
+    timeout=120,
+    code=pulumi.FileArchive("../aws-sam/send_notifications"),
+    environment=aws.lambda_.FunctionEnvironmentArgs(
+        variables={
+            "EVENTS_TABLE": events_table.name,
+            "USERS_TABLE": users_table.name,
+            "NOTIFICATIONS_TABLE": notifications_table.name,
+            "SMTP_USER": config.require("smtpUser"),
+            "SMTP_PASSWORD": config.require_secret("smtpPassword"),
+            "REMINDER_DAYS_BEFORE": "7,1",
+        }
+    ),
 )
 
-# --- S3 Bucket + CloudFront for Static Web ---
+notifications_rule = aws.cloudwatch.EventRule(
+    "skatezone-notifications-schedule",
+    schedule_expression="cron(0 12 * * ? *)",  # 09:00 em Brasília (UTC-3)
+)
+aws.cloudwatch.EventTarget(
+    "skatezone-notifications-target",
+    rule=notifications_rule.name,
+    arn=send_notifications_fn.arn,
+)
+aws.lambda_.Permission(
+    "skatezone-notifications-permission",
+    function=send_notifications_fn.name,
+    action="lambda:InvokeFunction",
+    principal="events.amazonaws.com",
+    source_arn=notifications_rule.arn,
+)
+
 web_bucket = aws.s3.Bucket(
     "skatezone-web-bucket",
     tags={"Name": "skatezone-web"},
@@ -347,7 +384,6 @@ api_patterns = [
     "/profile*",
     "/user*",
     "/admin*",
-    "/notifications*",
 ]
 
 distribution = aws.cloudfront.Distribution(
@@ -416,6 +452,7 @@ if is_prod and domain:
 pulumi.export("tracks_table_name", tracks_table.name)
 pulumi.export("events_table_name", events_table.name)
 pulumi.export("users_table_name", users_table.name)
+pulumi.export("notifications_table_name", notifications_table.name)
 pulumi.export("api_url", api.api_endpoint)
 pulumi.export("s3_bucket", web_bucket.id)
 pulumi.export(
