@@ -10,6 +10,7 @@ stack = pulumi.get_stack()
 is_prod = stack == "prod"
 config = pulumi.Config()
 domain = config.get("domain")
+google_client_id = "465644956863-hsvb00mn0j2d98bg0r1ma0d0v5b1fmlr.apps.googleusercontent.com"
 
 if is_prod and domain:
     zone = aws.route53.Zone("skatezone-zone", name=domain)
@@ -195,7 +196,15 @@ post_event_interest_fn = create_route_function(
 
 # 3. Autenticação e Usuários (Users / Profile)
 login_fn = create_route_function(
-    "skatezone-login", "POST", "/login", "../aws-sam/login", {"TABLE_NAME": users_table.name}
+    "skatezone-login",
+    "POST",
+    "/login",
+    "../aws-sam/login",
+    {
+        "TABLE_NAME": users_table.name,
+        "GOOGLE_CLIENT_ID": google_client_id,
+        "JWT_SECRET": config.require_secret("jwtSecret"),
+    },
 )
 get_profile_fn = create_route_function(
     "skatezone-get-profile", "GET", "/profile", "../aws-sam/get_profile", {"TABLE_NAME": users_table.name}
