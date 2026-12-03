@@ -1,48 +1,116 @@
+import base64
+import hashlib
+import hmac
 import json
 import os
+import time
+import urllib.error
+import urllib.parse
 import urllib.request
 import boto3
 
-dynamodb = boto3.resource('dynamodb')
-table_name = os.environ.get('TABLE_NAME', 'skatezone-users')
+# Configuração do DynamoDB (suporta ambiente local e AWS)
+dynamodb_endpoint = os.environ.get('DYNAMODB_ENDPOINT')
+dynamodb = boto3.resource(
+    'dynamodb',
+    endpoint_url=dynamodb_endpoint if dynamodb_endpoint else None
+)
+table_name = os.environ.get('TABLE_NAME', 'users')
 table = dynamodb.Table(table_name)
+
+GOOGLE_CLIENT_ID = os.environ.get('GOOGLE_CLIENT_ID', '')
+JWT_SECRET = os.environ.get('JWT_SECRET', '')
+TOKEN_EXPIRATION_SECONDS = 86400  # 24 horas
+
+CORS_HEADERS = {
+    "Content-Type": "application/json",
+    "Access-Control-Allow-Origin": "*",
+    "Access-Control-Allow-Headers": "Content-Type,Authorization",
+    "Access-Control-Allow-Methods": "POST,OPTIONS"
+}
+
+
+def _response(status_code: int, body: dict) -> dict:
+    return {
+        "statusCode": status_code,
+        "headers": CORS_HEADERS,
+        "body": json.dumps(body, default=str)
+    }
+
+
+def _base64url_encode(data: bytes) -> str:
+    return base64.urlsafe_b64encode(data).rstrip(b'=').decode('utf-8')
+
+
+def create_jwt(payload: dict, secret: str) -> str:
+    """Gera um JWT HS256 usando apenas a biblioteca padrão do Python."""
+    header = {"alg": "HS256", "typ": "JWT"}
+    header_b64 = _base64url_encode(json.dumps(header, separators=(',', ':')).encode('utf-8'))
+    payload_b64 = _base64url_encode(json.dumps(payload, separators=(',', ':')).encode('utf-8'))
+    
+    signing_input = f"{header_b64}.{payload_b64}".encode('utf-8')
+    signature = hmac.new(secret.encode('utf-8'), signing_input, hashlib.sha256).digest()
+    signature_b64 = _base64url_encode(signature)
+    
+    return f"{header_b64}.{payload_b64}.{signature_b64}"
+
+
+def verify_google_token(credential: str) -> dict | None:
+    """Valida o ID Token junto ao Google e verifica o Client ID (aud)."""
+    query = urllib.parse.urlencode({"id_token": credential})
+    google_url = f"https://oauth2.googleapis.com/tokeninfo?{query}"
+    req = urllib.request.Request(google_url)
+
+    try:
+        with urllib.request.urlopen(req, timeout=5) as response:
+            user_info = json.loads(response.read().decode('utf-8'))
+    except urllib.error.HTTPError:
+        return None
+
+    if "error" in user_info:
+        return None
+
+    # Verifica se o emissor é realmente o Google
+    if user_info.get("iss") not in ("accounts.google.com", "https://accounts.google.com"):
+        return None
+
+    # Verifica se o token foi gerado especificamente para o seu frontend (Audience)
+    if GOOGLE_CLIENT_ID and user_info.get("aud") != GOOGLE_CLIENT_ID:
+        return None
+
+    # Verifica se o e-mail foi verificado pelo Google
+    if str(user_info.get("email_verified")).lower() != "true":
+        return None
+
+    return user_info
+
 
 def lambda_handler(event, context):
     try:
+        if not JWT_SECRET:
+            print("ERRO CRÍTICO: Variável de ambiente JWT_SECRET não configurada.")
+            return _response(500, {"message": "Erro de configuração interna do servidor."})
+
         body = json.loads(event.get('body') or '{}')
-        credential = body.get('credential')  # Google ID Token enviado pelo React
+        credential = body.get('credential')
 
-        if not credential:
-            return {
-                "statusCode": 400,
-                "headers": {"Content-Type": "application/json", "Access-Control-Allow-Origin": "*"},
-                "body": json.dumps({"message": "O campo 'credential' (Google ID Token) é obrigatório."})
-            }
+        if not credential or not isinstance(credential, str):
+            return _response(400, {"message": "O campo 'credential' (Google ID Token) é obrigatório."})
 
-        # Valida o ID Token diretamente com a API de validação do Google (sem necessidade de libs extras)
-        google_url = f"https://oauth2.googleapis.com/tokeninfo?id_token={credential}"
-        req = urllib.request.Request(google_url)
-        with urllib.request.urlopen(req) as response:
-            user_info = json.loads(response.read().decode('utf-8'))
+        user_info = verify_google_token(credential)
+        if not user_info:
+            return _response(401, {"message": "Token do Google inválido, expirado ou não autorizado para este aplicativo."})
 
-        if "error" in user_info:
-            return {
-                "statusCode": 401,
-                "headers": {"Content-Type": "application/json", "Access-Control-Allow-Origin": "*"},
-                "body": json.dumps({"message": "Token do Google inválido ou expirado."})
-            }
-
-        user_id = user_info['sub']  # ID único permanente do usuário no Google
-        email = user_info.get('email')
+        user_id = user_info['sub']
+        email = user_info.get('email', '')
         name = user_info.get('name', '')
         picture = user_info.get('picture', '')
 
-        # Verifica se o usuário já existe no DynamoDB (UC01 / RF04)
+        # Busca usuário no DynamoDB
         db_response = table.get_item(Key={'id': user_id})
         existing_user = db_response.get('Item')
 
         if not existing_user:
-            # Fluxo Alternativo UC01: Primeiro acesso -> Cria perfil básico
             user_item = {
                 'id': user_id,
                 'email': email,
@@ -50,26 +118,33 @@ def lambda_handler(event, context):
                 'picture': picture,
                 'city': '',
                 'role': 'user',  # 'user' ou 'admin'
-                'created_at': user_info.get('iat')
+                'created_at': int(time.time())
             }
             table.put_item(Item=user_item)
             user_data = user_item
         else:
             user_data = existing_user
 
-        return {
-            "statusCode": 200,
-            "headers": {"Content-Type": "application/json", "Access-Control-Allow-Origin": "*"},
-            "body": json.dumps({
-                "message": "Autenticação realizada com sucesso.",
-                "user": user_data,
-                "token": credential
-            })
+        # Gera o token JWT próprio da aplicação com a role do usuário
+        now = int(time.time())
+        jwt_payload = {
+            "sub": user_data['id'],
+            "email": user_data.get('email', ''),
+            "role": user_data.get('role', 'user'),
+            "iat": now,
+            "exp": now + TOKEN_EXPIRATION_SECONDS
         }
+        app_token = create_jwt(jwt_payload, JWT_SECRET)
 
+        return _response(200, {
+            "message": "Autenticação realizada com sucesso.",
+            "user": user_data,
+            "token": app_token
+        })
+
+    except json.JSONDecodeError:
+        return _response(400, {"message": "Corpo da requisição JSON inválido."})
     except Exception as e:
-        return {
-            "statusCode": 500,
-            "headers": {"Content-Type": "application/json", "Access-Control-Allow-Origin": "*"},
-            "body": json.dumps({"message": "Erro ao processar autenticação.", "error": str(e)})
-        }
+        # Loga o erro real no CloudWatch, mas não expõe detalhes ao cliente
+        print(f"Erro interno no login: {str(e)}")
+        return _response(500, {"message": "Erro interno ao processar autenticação."})
