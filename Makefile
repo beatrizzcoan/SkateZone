@@ -7,7 +7,7 @@ export AWS_ACCESS_KEY_ID     := local
 export AWS_SECRET_ACCESS_KEY := local
 export AWS_DEFAULT_REGION    := sa-east-1
 
-.PHONY: all install aws_cli aws_sam_cli pulumi uv shell dev up logs wait-table seed build api scan stop clean
+.PHONY: all install aws_cli aws_sam_cli pulumi uv shell dev up logs wait-table seed build api scan stop clean test test-back test-front
 
 all: install
 
@@ -84,3 +84,12 @@ stop:
 
 clean: stop
 	rm -rf aws-sam/.aws-sam
+
+## ---- Testes automatizados --------------------------------------------------------
+test: test-back test-front
+
+test-back:
+	cd aws-sam && python3 -m unittest discover -s tests -v
+
+test-front:
+	cd pulumi/web-react && npm test

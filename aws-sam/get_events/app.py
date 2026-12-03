@@ -3,18 +3,31 @@ import os
 import boto3
 
 
+def _scan_table(table_name):
+    """Lê todos os itens da tabela (com paginação)."""
+    endpoint = os.environ.get("DYNAMODB_ENDPOINT") or None
+    region = os.environ.get("AWS_REGION") or os.environ.get("AWS_DEFAULT_REGION") or "sa-east-1"
+    kwargs = {"region_name": region}
+    if endpoint:
+        kwargs["endpoint_url"] = endpoint
+        kwargs["aws_access_key_id"] = os.environ.get("AWS_ACCESS_KEY_ID", "local")
+        kwargs["aws_secret_access_key"] = os.environ.get("AWS_SECRET_ACCESS_KEY", "local")
+
+    table = boto3.resource("dynamodb", **kwargs).Table(table_name)
+    items, scan_kwargs = [], {}
+    while True:
+        response = table.scan(**scan_kwargs)
+        items.extend(response.get("Items", []))
+        last_key = response.get("LastEvaluatedKey")
+        if not last_key:
+            return items
+        scan_kwargs["ExclusiveStartKey"] = last_key
+
+
 def _load_events():
     table_name = os.environ.get("TABLE_NAME")
     if table_name:
-        endpoint = os.environ.get("DYNAMODB_ENDPOINT") or None
-        region = os.environ.get("AWS_REGION") or os.environ.get("AWS_DEFAULT_REGION") or "sa-east-1"
-        kwargs = {"region_name": region}
-        if endpoint:
-            kwargs["endpoint_url"] = endpoint
-            kwargs["aws_access_key_id"] = os.environ.get("AWS_ACCESS_KEY_ID", "local")
-            kwargs["aws_secret_access_key"] = os.environ.get("AWS_SECRET_ACCESS_KEY", "local")
-
-        items = boto3.resource("dynamodb", **kwargs).Table(table_name).scan().get("Items", [])
+        items = _scan_table(table_name)
         if items:
             return [
                 {
@@ -27,6 +40,7 @@ def _load_events():
                 for item in items
             ]
 
+    # Sem tabela configurada (ou tabela vazia): dados de exemplo
     return [
         {"id": "event-1", "name": "Campeonato Amador SkateZone SJ", "date": "2026-12-10", "location": "Pista Beira-Mar de São José"},
     ]

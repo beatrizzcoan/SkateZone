@@ -312,6 +312,27 @@ Resources:
             Method: post
 
   # =========================================================================
+  # Remover pista (Rota Privada: criador da pista ou admin)
+  # =========================================================================
+  DeleteTrackFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: delete_track/
+      Handler: app.lambda_handler
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: tracks
+      Environment:
+        Variables:
+          TABLE_NAME: tracks
+      Events:
+        DeleteTrack:
+          Type: Api
+          Properties:
+            Path: /tracks/{id}
+            Method: delete
+
+  # =========================================================================
   # Avaliar pista (Rota Privada)
   # =========================================================================
   RateTrackFunction:

@@ -28,9 +28,17 @@ jobs:
       - name: Verifica a sintaxe das Lambdas e do Pulumi
         run: python -m compileall -q aws-sam pulumi/__main__.py
 
+      - name: Testes automatizados das Lambdas
+        working-directory: aws-sam
+        run: python -m unittest discover -s tests -v
+
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+
+      - name: Testes automatizados do front-end
+        working-directory: pulumi/web-react
+        run: npm test
 
       - name: Build do front-end
         working-directory: pulumi/web-react

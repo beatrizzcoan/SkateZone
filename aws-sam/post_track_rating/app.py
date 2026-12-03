@@ -36,6 +36,61 @@ def _response(status: int, payload: dict) -> dict:
     }
 
 
+MAX_ATTEMPTS = 3
+
+
+def _average(ratings):
+    """Média das avaliações ativas (uma por usuário), com 2 casas decimais."""
+    values = [float(r['rating']) for r in ratings if 'rating' in r]
+    return round(sum(values) / len(values), 2) if values else None
+
+
+def _save_rating(track_id: str, entry: dict):
+    """Grava a avaliação respeitando 'uma avaliação ativa por usuário por pista'.
+
+    Se o usuário já avaliou a pista, a avaliação existente é substituída; senão, é adicionada.
+    As escritas são condicionais (otimistas): se outra requisição alterar a lista entre a leitura
+    e a escrita, relê e tenta de novo, evitando duplicar ou perder avaliações concorrentes.
+
+    Retorna (atributos_da_pista, foi_atualizacao); (None, _) se a pista não existe;
+    (False, _) se esgotou as tentativas por concorrência.
+    """
+    for _ in range(MAX_ATTEMPTS):
+        item = table.get_item(Key={'id': track_id}).get('Item')
+        if not item:
+            return None, False
+
+        ratings = item.get('ratings') or []
+        index = next((i for i, r in enumerate(ratings) if str(r.get('user_id')) == entry['user_id']), None)
+
+        try:
+            if index is not None:
+                replacement = {**entry, 'created_at': ratings[index].get('created_at', entry['created_at']),
+                               'updated_at': int(time.time())}
+                response = table.update_item(
+                    Key={'id': track_id},
+                    UpdateExpression=f"SET ratings[{index}] = :r",
+                    ConditionExpression=f"attribute_exists(id) AND ratings[{index}].user_id = :uid",
+                    ExpressionAttributeValues={':r': replacement, ':uid': entry['user_id']},
+                    ReturnValues="ALL_NEW"
+                )
+                return response.get('Attributes', {}), True
+
+            response = table.update_item(
+                Key={'id': track_id},
+                UpdateExpression="SET ratings = list_append(if_not_exists(ratings, :empty_list), :r)",
+                ConditionExpression="attribute_exists(id) AND (attribute_not_exists(ratings) OR size(ratings) = :n)",
+                ExpressionAttributeValues={':r': [entry], ':empty_list': [], ':n': len(ratings)},
+                ReturnValues="ALL_NEW"
+            )
+            return response.get('Attributes', {}), False
+        except ClientError as err:
+            if err.response['Error']['Code'] != 'ConditionalCheckFailedException':
+                raise
+            # A lista mudou (ou a pista sumiu) entre a leitura e a escrita: relê e tenta de novo.
+    return False, False
+
+
 def lambda_handler(event, context):
     try:
         # Obtém o ID do usuário autenticado diretamente do Authorizer
@@ -64,29 +119,26 @@ def lambda_handler(event, context):
             return _response(400, {"message": "A avaliação ('rating') deve estar entre 1 e 5."})
 
         rating_entry = {
-            'user_id': user_id,
+            'user_id': str(user_id),
             'rating': rating_val,
             'comment': str(body.get('comment') or '').strip(),
             'created_at': int(time.time())
         }
 
-        response = table.update_item(
-            Key={'id': str(track_id)},
-            UpdateExpression="SET ratings = list_append(if_not_exists(ratings, :empty_list), :r)",
-            ConditionExpression="attribute_exists(id)",
-            ExpressionAttributeValues={
-                ':r': [rating_entry],
-                ':empty_list': []
-            },
-            ReturnValues="ALL_NEW"
-        )
+        track_id = str(track_id)
+        updated_track, was_update = _save_rating(track_id, rating_entry)
+        if updated_track is None:
+            return _response(404, {"message": "Pista não encontrada."})
+        if updated_track is False:
+            return _response(409, {"message": "Conflito ao registrar avaliação. Tente novamente."})
 
-        updated_track = response.get('Attributes', {})
-
+        ratings = updated_track.get('ratings', [])
         return _response(200, {
-            "message": "Avaliação registrada com sucesso.",
+            "message": "Avaliação atualizada com sucesso." if was_update else "Avaliação registrada com sucesso.",
+            "updated": was_update,
             "rating": rating_entry,
-            "ratingsCount": len(updated_track.get('ratings', []))
+            "ratingsCount": len(ratings),
+            "average": _average(ratings)
         })
 
     except ClientError as err:
