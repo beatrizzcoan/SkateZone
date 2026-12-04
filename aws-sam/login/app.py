@@ -130,6 +130,7 @@ def lambda_handler(event, context):
         jwt_payload = {
             "sub": user_data['id'],
             "email": user_data.get('email', ''),
+            "name": user_data.get('name', ''),
             "role": user_data.get('role', 'user'),
             "iat": now,
             "exp": now + TOKEN_EXPIRATION_SECONDS

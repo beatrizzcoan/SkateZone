@@ -72,21 +72,57 @@ def generate_policy(principal_id: str, effect: str, resource: str, context: dict
     return policy
 
 
+def _build_context(payload: dict) -> dict:
+    """Dados do usuário repassados às Lambdas (valores precisam ser strings)."""
+    return {
+        "userId": str(payload['sub']),
+        "email": str(payload.get('email', '')),
+        "name": str(payload.get('name', '')),
+        "role": str(payload.get('role', 'user')),
+    }
+
+
+def _authenticate(auth_header: str) -> dict | None:
+    """Valida o cabeçalho 'Bearer <token>' e devolve o payload do JWT (ou None)."""
+    if not JWT_SECRET or not auth_header.startswith('Bearer '):
+        return None
+    token = auth_header.split(' ', 1)[1].strip()
+    payload = verify_jwt(token, JWT_SECRET)
+    if not payload or not payload.get('sub'):
+        return None
+    return payload
+
+
+def _http_api_handler(event: dict) -> dict:
+    """HTTP API (API Gateway v2, deploy via Pulumi): payload 2.0 com resposta simples.
+
+    O contexto chega às Lambdas em requestContext.authorizer.lambda. A checagem de
+    perfil 'admin' fica nas próprias Lambdas de /admin: o resultado deste authorizer
+    é cacheado por token para TODAS as rotas, então negar por rota aqui contaminaria
+    o cache das demais.
+    """
+    headers = {str(k).lower(): v for k, v in (event.get('headers') or {}).items()}
+    auth_header = headers.get('authorization') or ''
+    if not auth_header:
+        identity = event.get('identitySource') or []
+        auth_header = identity[0] if identity else ''
+
+    payload = _authenticate(str(auth_header).strip())
+    if not payload:
+        return {"isAuthorized": False}
+    return {"isAuthorized": True, "context": _build_context(payload)}
+
+
 def lambda_handler(event, context):
-    if not JWT_SECRET:
-        raise Exception("Unauthorized")
+    # HTTP API (Pulumi) envia version 2.0 / routeArn; REST API (SAM) envia methodArn.
+    if event.get('version') == '2.0' or 'routeArn' in event:
+        return _http_api_handler(event)
 
     auth_header = event.get('authorizationToken') or ''
     method_arn = event.get('methodArn', '')
 
-    # Espera o formato: "Bearer <token>"
-    if not auth_header.startswith('Bearer '):
-        raise Exception("Unauthorized")  # Retorna 401 no API Gateway
-
-    token = auth_header.split(' ', 1)[1].strip()
-    payload = verify_jwt(token, JWT_SECRET)
-
-    if not payload or not payload.get('sub'):
+    payload = _authenticate(auth_header)
+    if not payload:
         raise Exception("Unauthorized")  # Retorna 401 no API Gateway
 
     user_id = payload['sub']
@@ -97,10 +133,4 @@ def lambda_handler(event, context):
         return generate_policy(user_id, 'Deny', method_arn)  # Retorna 403 Forbidden
 
     # Injeta os dados do usuário no contexto para as próximas Lambdas lerem
-    auth_context = {
-        "userId": str(user_id),
-        "email": str(payload.get('email', '')),
-        "role": str(user_role)
-    }
-
-    return generate_policy(user_id, 'Allow', method_arn, auth_context)
+    return generate_policy(user_id, 'Allow', method_arn, _build_context(payload))

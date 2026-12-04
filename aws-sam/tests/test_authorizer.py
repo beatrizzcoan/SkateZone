@@ -100,7 +100,7 @@ class HandlerTests(LambdaTestCase):
     def test_usuario_comum_e_autorizado_com_contexto(self):
         policy = self.call(make_token(valid_payload()))
         self.assertEqual(policy["policyDocument"]["Statement"][0]["Effect"], "Allow")
-        self.assertEqual(policy["context"], {"userId": "user-1", "email": "skater@example.com", "role": "user"})
+        self.assertEqual(policy["context"], {"userId": "user-1", "email": "skater@example.com", "name": "", "role": "user"})
 
     def test_role_padrao_e_user_quando_o_token_nao_tem_role(self):
         payload = valid_payload()
@@ -120,3 +120,54 @@ class HandlerTests(LambdaTestCase):
     def test_espacos_extras_no_token_sao_ignorados(self):
         policy = self.call(header=f"Bearer   {make_token(valid_payload())}  ")
         self.assertEqual(policy["policyDocument"]["Statement"][0]["Effect"], "Allow")
+
+
+class HttpApiHandlerTests(LambdaTestCase):
+    """Formato do HTTP API (deploy via Pulumi): payload 2.0 e resposta simples."""
+
+    ROUTE_ARN = "arn:aws:execute-api:sa-east-1:123456789012:abc123/$default/POST/tracks"
+
+    def setUp(self):
+        super().setUp()
+        self.auth = self.load("authorizer", JWT_SECRET=SECRET)
+
+    def call(self, header=None, use_identity_source=False):
+        event = {"version": "2.0", "type": "REQUEST", "routeArn": self.ROUTE_ARN, "headers": {}}
+        if header is not None:
+            if use_identity_source:
+                event["identitySource"] = [header]
+            else:
+                event["headers"]["authorization"] = header
+        return self.auth.lambda_handler(event, None)
+
+    def test_token_valido_autoriza_com_contexto(self):
+        result = self.call(f"Bearer {make_token(valid_payload(name='Bia'))}")
+        self.assertTrue(result["isAuthorized"])
+        self.assertEqual(result["context"], {"userId": "user-1", "email": "skater@example.com",
+                                             "name": "Bia", "role": "user"})
+
+    def test_le_o_token_do_identitySource(self):
+        result = self.call(f"Bearer {make_token(valid_payload())}", use_identity_source=True)
+        self.assertTrue(result["isAuthorized"])
+
+    def test_cabecalho_com_maiusculas_e_aceito(self):
+        event = {"version": "2.0", "routeArn": self.ROUTE_ARN,
+                 "headers": {"Authorization": f"Bearer {make_token(valid_payload())}"}}
+        self.assertTrue(self.auth.lambda_handler(event, None)["isAuthorized"])
+
+    def test_token_invalido_ou_ausente_nao_autoriza_e_nao_lanca(self):
+        for header in [None, "", "Basic abc", "Bearer x.y.z",
+                       f"Bearer {make_token(valid_payload(exp=int(time.time()) - 10))}"]:
+            with self.subTest(header=str(header)[:14]):
+                self.assertEqual(self.call(header), {"isAuthorized": False})
+
+    def test_sem_jwt_secret_nao_autoriza(self):
+        with mock.patch.object(self.auth, "JWT_SECRET", ""):
+            self.assertFalse(self.call(f"Bearer {make_token(valid_payload())}")["isAuthorized"])
+
+    def test_nao_nega_rota_admin_por_caminho(self):
+        """O cache do HTTP API vale para todas as rotas: o papel é checado nas Lambdas de /admin."""
+        self.ROUTE_ARN = "arn:aws:execute-api:sa-east-1:123456789012:abc123/$default/GET/admin/moderation"
+        result = self.call(f"Bearer {make_token(valid_payload())}")
+        self.assertTrue(result["isAuthorized"])
+        self.assertEqual(result["context"]["role"], "user")
