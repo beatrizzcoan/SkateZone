@@ -6,7 +6,7 @@ Esta documentação descreve os endpoints, parâmetros, esquemas de dados e roti
 
 * **URL Base (Local / SAM):** `http://127.0.0.1:3000`
 
-* **URL Base (Produção):** `https://{api-id}.execute-api.sa-east-1.amazonaws.com/{stage}`
+* **URL Base (Produção):** a mesma origem do site (CloudFront). O front chama `/tracks`, `/events`, etc. com caminhos relativos; o CloudFront encaminha essas rotas para o HTTP API (`https://{api-id}.execute-api.sa-east-1.amazonaws.com`).
 
 * **Formato de Dados:** `application/json`
 
@@ -20,6 +20,15 @@ As rotas protegidas exigem o envio de um token JWT/Bearer obtido através do end
 Authorization: Bearer <seu_token_de_acesso>
 
 ```
+
+O token é validado pelo Lambda Authorizer (`aws-sam/authorizer`), presente nos dois deploys:
+
+* **SAM (local, REST API):** o contexto do usuário chega às Lambdas em `requestContext.authorizer`.
+* **Pulumi (produção, HTTP API):** o contexto chega em `requestContext.authorizer.lambda`. Token ausente → `401`; token inválido ou expirado → `403 {"message": "Forbidden"}`.
+
+As Lambdas leem os dois formatos. O contexto traz `userId`, `email`, `name` e `role`. A checagem do papel `admin` é feita dentro das Lambdas de `/admin`.
+
+Toda operação de escrita grava um registro na tabela `activities` (RF07), consultado por `GET /users/history`.
 
 ### Códigos de Status HTTP Padrão
 
@@ -51,8 +60,12 @@ Authorization: Bearer <seu_token_de_acesso>
 | **Pistas** | `GET` | `/tracks/nearby` | Não | Busca pistas próximas por geolocalização | 
 | **Pistas** | `POST` | `/tracks` | Sim | Cadastra uma nova pista | 
 | **Pistas** | `GET` | `/tracks/{id}` | Não | Exibe detalhes de uma pista específica | 
-| **Pistas** | `POST` | `/tracks/{id}/ratings` | Sim | Avalia uma pista | 
+| **Pistas** | `PUT` | `/tracks/{id}` | Sim | Edita uma pista (criador ou admin) | 
+| **Pistas** | `DELETE` | `/tracks/{id}` | Sim | Remove uma pista (criador ou admin) | 
+| **Pistas** | `POST` | `/tracks/{id}/ratings` | Sim | Avalia uma pista (uma avaliação por usuário) | 
+| **Pistas** | `DELETE` | `/tracks/{id}/ratings` | Sim | Remove a própria avaliação (admin: `?user_id=`) | 
 | **Pistas** | `POST` | `/tracks/{id}/photos` | Sim | Envia foto para uma pista | 
+| **Pistas** | `DELETE` | `/tracks/{id}/photos/{photoId}` | Sim | Remove uma foto (quem enviou, criador da pista ou admin) | 
 | **Admin** | `GET` | `/admin/moderation` | Admin | Lista itens pendentes de moderação | 
 | **Admin** | `POST` | `/admin/moderation` | Admin | Aprova ou rejeita conteúdo moderado | 
 
@@ -155,11 +168,11 @@ Cria ou atualiza as informações do perfil do usuário autenticado.
 
 #### `GET /users/history`
 
-Retorna o histórico pessoal de atividades do usuário (eventos marcados com interesse, pistas avaliadas, etc.).
+Retorna as últimas 100 operações do usuário (mais recentes primeiro) e os eventos em que ele marcou interesse.
 
 * **Função Lambda:** `GetUserHistoryFunction` (`python3.11`)
 
-* **Tabela DynamoDB:** `users`
+* **Tabelas DynamoDB:** `activities`, `users`, `events`
 
 * **Headers:** `Authorization: Bearer <token>`
 
@@ -167,24 +180,23 @@ Retorna o histórico pessoal de atividades do usuário (eventos marcados com int
 
 ```
 {
-  "user_id": "usr_123456",
-  "interested_events": [
+  "history": [
     {
-      "event_id": "evt_789",
-      "title": "Campeonato Regional",
-      "date": "2026-12-15T14:00:00Z"
+      "id": "01764790000#5b1c...",
+      "action": "track_created",
+      "title": "Skatepark Beira-Mar",
+      "details": "Street • Av. Beira-Mar, São José",
+      "created_at": 1764790000
     }
   ],
-  "rated_tracks": [
-    {
-      "track_id": "trk_456",
-      "name": "Pista Municipal",
-      "rating": 5
-    }
+  "interestedEvents": [
+    { "id": "e1", "name": "Campeonato Regional", "date": "2026-12-15", "location": "Pista Beira-Mar" }
   ]
 }
 
 ```
+
+Valores de `action`: `track_created`, `track_updated`, `track_deleted`, `photo_added`, `photo_deleted`, `rating_saved`, `rating_deleted`, `event_created`, `event_updated`, `event_deleted`, `interest_added`, `interest_removed`, `profile_updated`.
 
 ### 3.2. Eventos e Agenda
 
@@ -208,17 +220,21 @@ Consulta e filtra a agenda de eventos cadastrados.
 
 ```
 {
-  "items": [
+  "events": [
     {
       "id": "evt_789",
-      "title": "Campeonato Regional",
+      "name": "Campeonato Regional",
       "description": "Etapa classificatória aberta ao público.",
-      "date": "2026-12-15T14:00:00Z",
+      "date": "2026-12-15",
       "location": "Parque da Cidade, São Paulo - SP",
       "track_id": "trk_456",
-      "interested_count": 42
+      "lat": -27.5956,
+      "lng": -48.6191,
+      "created_by": "usr_123",
+      "interested_users": [ { "id": "usr_456", "name": "Ana", "picture": "https://..." } ]
     }
-  ]
+  ],
+  "count": 1
 }
 
 ```
@@ -456,13 +472,32 @@ Retorna os detalhes completos de uma pista específica, incluindo média de aval
 
 ```
 
+#### `PUT /tracks/{id}`
+
+Edita nome, tipo, endereço e (opcionalmente) as coordenadas da pista. Só o criador da pista ou um admin.
+
+* **Função Lambda:** `UpdateTrackFunction` (`python3.11`)
+
+* **Tabela DynamoDB:** `tracks`
+
+* **Headers:** `Authorization: Bearer <token>`
+
+**Corpo da Requisição:**
+
+```
+{ "name": "Skatepark Beira-Mar", "type": "Park", "address": "Av. Beira-Mar, São José", "lat": -27.59, "lng": -48.61 }
+
+```
+
+**Respostas:** `200` com `{"message", "track"}`; `403` se a pista é de outro usuário; `404` se não existe.
+
 #### `POST /tracks/{id}/ratings`
 
-Envia uma avaliação para uma pista específica.
+Registra a avaliação do usuário. Cada usuário tem uma avaliação ativa por pista: enviar de novo substitui a anterior. As avaliações ficam no item da pista (`ratings`) e voltam em `GET /tracks/{id}`.
 
 * **Função Lambda:** `RateTrackFunction` (`python3.11`)
 
-* **Tabela DynamoDB:** `track_ratings`
+* **Tabela DynamoDB:** `tracks`
 
 * **Headers:** `Authorization: Bearer <token>`
 
@@ -473,30 +508,42 @@ Envia uma avaliação para uma pista específica.
 ```
 {
   "rating": 5,
-  "comment": "Excelente conservação e ótimo acesso!"
+  "comment": "Excelente conservação e ótimo acesso!",
+  "image_url": "/photos/tracks/trk_456/3f1c.jpg"
 }
 
 ```
 
-**Resposta (`201 Created`):**
+`image_url` é opcional e deve ser uma URL `http(s)` ou um caminho `/photos/...` devolvido por `POST /tracks/{id}/photos`. O nome do autor (`user_name`) vem do token.
+
+**Resposta (`200 OK`):**
 
 ```
 {
-  "id": "rat_991",
-  "track_id": "trk_456",
-  "rating": 5,
-  "comment": "Excelente conservação e ótimo acesso!"
+  "message": "Avaliação registrada com sucesso.",
+  "updated": false,
+  "rating": { "user_id": "usr_1", "user_name": "Bia", "rating": 5, "comment": "...", "created_at": 1764790000 },
+  "ratingsCount": 3,
+  "average": 4.33
 }
 
 ```
+
+#### `DELETE /tracks/{id}/ratings`
+
+Remove a avaliação do próprio usuário. Um admin pode remover a de outra pessoa com `?user_id=<id>`.
+
+* **Função Lambda:** `DeleteTrackRatingFunction` (`python3.11`)
+
+**Resposta (`200 OK`):** `{"message", "ratingsCount", "average"}`. `404` se o usuário não avaliou a pista.
 
 #### `POST /tracks/{id}/photos`
 
-Envia uma foto para a galeria da pista.
+Envia uma foto para a galeria da pista. Em produção a imagem é gravada no bucket de fotos (S3) e servida pelo CloudFront em `/photos/...`. Sem bucket configurado (ambiente local), a imagem fica embutida no item, limitada a 300 KB.
 
 * **Função Lambda:** `UploadTrackPhotoFunction` (`python3.11`)
 
-* **Tabela DynamoDB:** `track_photos`
+* **Tabela DynamoDB:** `tracks` (atributo `photos`) · **Bucket:** `PHOTOS_BUCKET`
 
 * **Headers:** `Authorization: Bearer <token>`
 
@@ -505,23 +552,30 @@ Envia uma foto para a galeria da pista.
 **Corpo da Requisição (`application/json`):**
 
 ```
-{
-  "image_base64": "data:image/jpeg;base64,/9j/4AAQSkZJRg...",
-  "caption": "Vista da reta principal"
-}
+{ "image": "data:image/jpeg;base64,/9j/4AAQSkZJRg..." }
 
 ```
+
+Aceita JPEG, PNG, WEBP e GIF, até 5 MB. Também aceita `photo_url` com uma URL `http(s)`.
 
 **Resposta (`201 Created`):**
 
 ```
 {
-  "id": "pho_301",
-  "track_id": "trk_456",
-  "status": "pending_moderation"
+  "message": "Foto adicionada com sucesso.",
+  "photo": { "id": "3f1c...", "url": "/photos/tracks/trk_456/3f1c....jpg", "user_id": "usr_1", "created_at": 1764790000 },
+  "photosCount": 4
 }
 
 ```
+
+#### `DELETE /tracks/{id}/photos/{photoId}`
+
+Remove a foto da galeria (e o arquivo do bucket). Permitido para quem enviou a foto, o criador da pista ou um admin.
+
+* **Função Lambda:** `DeleteTrackPhotoFunction` (`python3.11`)
+
+**Respostas:** `200`; `403` sem permissão; `404` se a pista ou a foto não existem.
 
 ### 3.4. Administração e Moderação
 

@@ -1,3 +1,5 @@
+from unittest import mock
+import base64
 import copy
 import re
 from decimal import Decimal
@@ -242,9 +244,12 @@ class PostTrackRatingTests(LambdaTestCase):
 
 
 class PostTrackPhotoTests(LambdaTestCase):
+    PNG = "data:image/png;base64," + base64.b64encode(b"\x89PNG fake").decode()
+
     def setUp(self):
         super().setUp()
         self.mod = self.load("post_track_photo")
+        self.mod.table.get_item.return_value = {"Item": {"id": "t1", "name": "Pista", "created_by": "dono"}}
         self.mod.table.update_item.return_value = {"Attributes": {"photos": ["x", "y"]}}
 
     def call(self, body=None, **kwargs):
@@ -252,7 +257,7 @@ class PostTrackPhotoTests(LambdaTestCase):
 
     def test_urls_permitidas(self):
         for url in ("https://img.com/a.png", "http://img.com/a.png", "HTTPS://IMG.COM/A.PNG",
-                    "data:image/png;base64,AAAA"):
+                    "/photos/tracks/t1/a.jpg"):
             with self.subTest(url=url):
                 self.assertTrue(self.mod._is_valid_photo_url(url))
 
@@ -265,25 +270,62 @@ class PostTrackPhotoTests(LambdaTestCase):
     def test_exige_autenticacao(self):
         self.assertEqual(self.call({"photo_url": "https://a.b/c.png"}, path={"id": "t1"}, authenticated=False)[0], 401)
 
+    def test_aceita_contexto_do_http_api(self):
+        status, _ = self.call({"photo_url": "https://a.b/c.png"}, path={"id": "t1"}, http_api=True)
+        self.assertEqual(status, 201)
+
     def test_campos_obrigatorios(self):
         self.assertEqual(self.call({"photo_url": "https://a.b/c.png"})[0], 400)
         self.assertEqual(self.call({}, path={"id": "t1"})[0], 400)
         self.assertEqual(self.call({"photo_url": "   "}, path={"id": "t1"})[0], 400)
 
     def test_url_insegura_da_400_e_nao_grava(self):
-        self.assertEqual(self.call({"photo_url": "javascript:alert(1)"}, path={"id": "t1"})[0], 400)
+        for bad in ("javascript:alert(1)", "data:text/html;base64,PHNjcmlwdD4=", "data:image/png;base64,@@@"):
+            with self.subTest(bad=bad[:20]):
+                self.assertEqual(self.call({"image": bad}, path={"id": "t1"})[0], 400)
         self.mod.table.update_item.assert_not_called()
 
-    def test_adiciona_foto_e_devolve_contagem(self):
+    def test_adiciona_foto_com_dono_e_devolve_contagem(self):
         status, body = self.call({"photo_url": " https://a.b/c.png "}, path={"id": "t1"})
-        self.assertEqual((status, body["photosCount"]), (200, 2))
+        self.assertEqual((status, body["photosCount"]), (201, 2))
         kwargs = self.mod.table.update_item.call_args.kwargs
         self.assertEqual(kwargs["Key"], {"id": "t1"})
-        self.assertEqual(kwargs["ExpressionAttributeValues"][":p"], ["https://a.b/c.png"])
+        [photo] = kwargs["ExpressionAttributeValues"][":p"]
+        self.assertEqual((photo["url"], photo["user_id"]), ("https://a.b/c.png", "user-1"))
+        self.assertEqual(body["photo"]["id"], photo["id"])
+
+    def test_sem_bucket_guarda_imagem_pequena_embutida(self):
+        status, body = self.call({"image": self.PNG}, path={"id": "t1"})
+        self.assertEqual(status, 201)
+        self.assertEqual(body["photo"]["url"], self.PNG)
+
+    def test_sem_bucket_recusa_imagem_grande(self):
+        big = "data:image/jpeg;base64," + base64.b64encode(b"x" * (301 * 1024)).decode()
+        self.assertEqual(self.call({"image": big}, path={"id": "t1"})[0], 413)
+
+    def test_com_bucket_envia_ao_s3_e_grava_o_caminho(self):
+        self.mod.PHOTOS_BUCKET = "fotos"
+        s3 = mock.MagicMock()
+        with mock.patch("boto3.client", return_value=s3, create=True):
+            status, body = self.call({"image": self.PNG}, path={"id": "t1"})
+        self.assertEqual(status, 201)
+        put = s3.put_object.call_args.kwargs
+        self.assertEqual((put["Bucket"], put["ContentType"]), ("fotos", "image/png"))
+        self.assertTrue(put["Key"].startswith("photos/tracks/t1/") and put["Key"].endswith(".png"))
+        self.assertEqual(body["photo"]["url"], "/" + put["Key"])
 
     def test_pista_inexistente_da_404(self):
+        self.mod.table.get_item.return_value = {}
+        self.assertEqual(self.call({"photo_url": "https://a.b/c.png"}, path={"id": "x"})[0], 404)
+        self.mod.table.get_item.return_value = {"Item": {"id": "x"}}
         self.mod.table.update_item.side_effect = client_error()
         self.assertEqual(self.call({"photo_url": "https://a.b/c.png"}, path={"id": "x"})[0], 404)
+
+    def test_registra_atividade_quando_configurado(self):
+        self.mod.ACTIVITY_TABLE = "activities"
+        self.call({"photo_url": "https://a.b/c.png"}, path={"id": "t1"})
+        item = self.tables["activities"].put_item.call_args.kwargs["Item"]
+        self.assertEqual((item["user_id"], item["action"], item["title"]), ("user-1", "photo_added", "Pista"))
 
 
 class GetTracksTests(LambdaTestCase):

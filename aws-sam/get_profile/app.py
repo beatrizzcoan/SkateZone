@@ -34,11 +34,17 @@ def _response(status_code: int, body: dict) -> dict:
         "body": json.dumps(body, default=_decimal_default)
     }
 
+def _auth_context(event) -> dict:
+    """Contexto do Authorizer: REST API (SAM) usa requestContext.authorizer;
+    HTTP API (Pulumi, payload 2.0) usa requestContext.authorizer.lambda."""
+    authorizer = (event.get('requestContext') or {}).get('authorizer') or {}
+    return authorizer.get('lambda') or authorizer
+
 
 def lambda_handler(event, context):
     try:
         # Obtém o ID do usuário autenticado diretamente do contexto do Authorizer
-        authorizer = event.get('requestContext', {}).get('authorizer', {})
+        authorizer = _auth_context(event)
         user_id = authorizer.get('userId')
 
         if not user_id:

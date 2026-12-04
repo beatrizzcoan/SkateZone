@@ -36,6 +36,8 @@ Globals:
     Environment:
       Variables:
         DYNAMODB_ENDPOINT: !Ref DYNAMODB_ENDPOINT
+        # Log de operações dos usuários (RF07), lido por GET /users/history
+        ACTIVITY_TABLE: activities
 
 Resources:
   # =========================================================================
@@ -104,6 +106,8 @@ Resources:
       Policies:
         - DynamoDBCrudPolicy:
             TableName: users
+        - DynamoDBCrudPolicy:
+            TableName: activities
       Environment:
         Variables:
           TABLE_NAME: users
@@ -125,9 +129,12 @@ Resources:
       Policies:
         - DynamoDBReadPolicy:
             TableName: events
+        - DynamoDBReadPolicy:
+            TableName: users
       Environment:
         Variables:
           TABLE_NAME: events
+          USERS_TABLE: users
       Events:
         GetEvents:
           Type: Api
@@ -148,6 +155,8 @@ Resources:
       Policies:
         - DynamoDBCrudPolicy:
             TableName: events
+        - DynamoDBCrudPolicy:
+            TableName: activities
       Environment:
         Variables:
           TABLE_NAME: events
@@ -169,6 +178,8 @@ Resources:
       Policies:
         - DynamoDBCrudPolicy:
             TableName: events
+        - DynamoDBCrudPolicy:
+            TableName: activities
       Environment:
         Variables:
           TABLE_NAME: events
@@ -187,6 +198,8 @@ Resources:
       Policies:
         - DynamoDBCrudPolicy:
             TableName: events
+        - DynamoDBCrudPolicy:
+            TableName: activities
       Environment:
         Variables:
           TABLE_NAME: events
@@ -208,6 +221,8 @@ Resources:
       Policies:
         - DynamoDBCrudPolicy:
             TableName: events
+        - DynamoDBCrudPolicy:
+            TableName: activities
       Environment:
         Variables:
           TABLE_NAME: events
@@ -301,6 +316,8 @@ Resources:
       Policies:
         - DynamoDBCrudPolicy:
             TableName: tracks
+        - DynamoDBCrudPolicy:
+            TableName: activities
       Environment:
         Variables:
           TABLE_NAME: tracks
@@ -322,6 +339,8 @@ Resources:
       Policies:
         - DynamoDBCrudPolicy:
             TableName: tracks
+        - DynamoDBCrudPolicy:
+            TableName: activities
       Environment:
         Variables:
           TABLE_NAME: tracks
@@ -343,6 +362,8 @@ Resources:
       Policies:
         - DynamoDBCrudPolicy:
             TableName: tracks
+        - DynamoDBCrudPolicy:
+            TableName: activities
       Environment:
         Variables:
           TABLE_NAME: tracks
@@ -364,6 +385,8 @@ Resources:
       Policies:
         - DynamoDBCrudPolicy:
             TableName: tracks
+        - DynamoDBCrudPolicy:
+            TableName: activities
       Environment:
         Variables:
           TABLE_NAME: tracks
@@ -373,6 +396,75 @@ Resources:
           Properties:
             Path: /tracks/{id}/photos
             Method: post
+
+  # =========================================================================
+  # Editar pista (Rota Privada: criador da pista ou admin)
+  # =========================================================================
+  UpdateTrackFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: put_track/
+      Handler: app.lambda_handler
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: tracks
+        - DynamoDBCrudPolicy:
+            TableName: activities
+      Environment:
+        Variables:
+          TABLE_NAME: tracks
+      Events:
+        PutTrack:
+          Type: Api
+          Properties:
+            Path: /tracks/{id}
+            Method: put
+
+  # =========================================================================
+  # Remover avaliação (Rota Privada: a própria; admin remove qualquer uma)
+  # =========================================================================
+  DeleteTrackRatingFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: delete_track_rating/
+      Handler: app.lambda_handler
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: tracks
+        - DynamoDBCrudPolicy:
+            TableName: activities
+      Environment:
+        Variables:
+          TABLE_NAME: tracks
+      Events:
+        DeleteTrackRating:
+          Type: Api
+          Properties:
+            Path: /tracks/{id}/ratings
+            Method: delete
+
+  # =========================================================================
+  # Remover foto (Rota Privada: quem enviou, dono da pista ou admin)
+  # =========================================================================
+  DeleteTrackPhotoFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: delete_track_photo/
+      Handler: app.lambda_handler
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: tracks
+        - DynamoDBCrudPolicy:
+            TableName: activities
+      Environment:
+        Variables:
+          TABLE_NAME: tracks
+      Events:
+        DeleteTrackPhoto:
+          Type: Api
+          Properties:
+            Path: /tracks/{id}/photos/{photoId}
+            Method: delete
 
   # =========================================================================
   # Visualizar detalhes da pista (Rota Pública)
@@ -410,6 +502,8 @@ Resources:
             TableName: users
         - DynamoDBReadPolicy:
             TableName: events
+        - DynamoDBReadPolicy:
+            TableName: activities
       Environment:
         Variables:
           TABLE_NAME: users

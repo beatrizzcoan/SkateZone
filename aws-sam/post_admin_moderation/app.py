@@ -35,11 +35,17 @@ def _response(status: int, payload: dict) -> dict:
         "body": json.dumps(payload, default=_decimal_default)
     }
 
+def _auth_context(event) -> dict:
+    """Contexto do Authorizer: REST API (SAM) usa requestContext.authorizer;
+    HTTP API (Pulumi, payload 2.0) usa requestContext.authorizer.lambda."""
+    authorizer = (event.get('requestContext') or {}).get('authorizer') or {}
+    return authorizer.get('lambda') or authorizer
+
 
 def lambda_handler(event, context):
     try:
         # Defesa em profundidade: valida autenticação e perfil 'admin'
-        authorizer = event.get('requestContext', {}).get('authorizer', {})
+        authorizer = _auth_context(event)
         admin_id = authorizer.get('userId')
         user_role = authorizer.get('role')
 

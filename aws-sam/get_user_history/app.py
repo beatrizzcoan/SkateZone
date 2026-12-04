@@ -12,6 +12,8 @@ dynamodb = boto3.resource(
 
 users_table = dynamodb.Table(os.environ.get('TABLE_NAME', 'users'))
 events_table = dynamodb.Table(os.environ.get('EVENTS_TABLE', 'events'))
+ACTIVITY_TABLE = os.environ.get('ACTIVITY_TABLE', '')
+HISTORY_LIMIT = 100
 
 HEADERS = {
     "Content-Type": "application/json",
@@ -24,7 +26,31 @@ HEADERS = {
 def _decimal_default(obj):
     if isinstance(obj, Decimal):
         return int(obj) if obj % 1 == 0 else float(obj)
+    if isinstance(obj, (set, frozenset)):
+        return sorted(obj)
     raise TypeError
+
+
+def _load_activities(user_id: str) -> list:
+    """Últimas atividades do usuário (RF07), mais recentes primeiro."""
+    if not ACTIVITY_TABLE:
+        return []
+    response = dynamodb.Table(ACTIVITY_TABLE).query(
+        KeyConditionExpression="user_id = :uid",
+        ExpressionAttributeValues={':uid': user_id},
+        ScanIndexForward=False,
+        Limit=HISTORY_LIMIT,
+    )
+    return [
+        {
+            "id": item.get('sk'),
+            "action": item.get('action', ''),
+            "title": item.get('title', ''),
+            "details": item.get('details', ''),
+            "created_at": item.get('created_at'),
+        }
+        for item in response.get('Items', [])
+    ]
 
 
 def _response(status_code: int, body: dict) -> dict:
@@ -33,6 +59,12 @@ def _response(status_code: int, body: dict) -> dict:
         "headers": HEADERS,
         "body": json.dumps(body, default=_decimal_default)
     }
+
+def _auth_context(event) -> dict:
+    """Contexto do Authorizer: REST API (SAM) usa requestContext.authorizer;
+    HTTP API (Pulumi, payload 2.0) usa requestContext.authorizer.lambda."""
+    authorizer = (event.get('requestContext') or {}).get('authorizer') or {}
+    return authorizer.get('lambda') or authorizer
 
 
 def lambda_handler(event, context):
@@ -43,7 +75,7 @@ def lambda_handler(event, context):
 
     try:
         # Obtém o ID do usuário autenticado diretamente do Authorizer
-        authorizer = event.get('requestContext', {}).get('authorizer', {})
+        authorizer = _auth_context(event)
         user_id = authorizer.get('userId')
 
         if not user_id:
@@ -56,7 +88,8 @@ def lambda_handler(event, context):
         if not user:
             return _response(404, {"message": "Usuário não encontrado."})
 
-        history = user.get('history', [])
+        # Atividades registradas pelas Lambdas de escrita + histórico legado salvo no próprio usuário
+        history = _load_activities(str(user_id)) + list(user.get('history', []))
 
         # Busca todos os eventos marcados como interessados (com paginação)
         interested_events = []

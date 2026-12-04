@@ -4,7 +4,8 @@ from decimal import Decimal
 
 import boto3
 
-dynamodb = boto3.resource('dynamodb')
+# Suporta o DynamoDB local (sam local) via DYNAMODB_ENDPOINT
+dynamodb = boto3.resource('dynamodb', endpoint_url=os.environ.get('DYNAMODB_ENDPOINT') or None)
 table_name = os.environ.get('TABLE_NAME', 'skatezone-tracks')
 table = dynamodb.Table(table_name)
 

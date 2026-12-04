@@ -1,3 +1,4 @@
+import uuid
 from decimal import Decimal
 import json
 import os
@@ -90,12 +91,43 @@ def _save_rating(track_id: str, entry: dict):
             # A lista mudou (ou a pista sumiu) entre a leitura e a escrita: relê e tenta de novo.
     return False, False
 
+ACTIVITY_TABLE = os.environ.get('ACTIVITY_TABLE', '')
+
+
+def _log_activity(user_id, action, title, details=''):
+    """RF07: grava a operação no histórico do usuário (tabela de atividades).
+
+    É best-effort: se o log falhar, a operação principal continua valendo.
+    """
+    if not ACTIVITY_TABLE or not user_id:
+        return
+    try:
+        now = int(time.time())
+        resource = boto3.resource('dynamodb', endpoint_url=os.environ.get('DYNAMODB_ENDPOINT') or None)
+        resource.Table(ACTIVITY_TABLE).put_item(Item={
+            'user_id': str(user_id),
+            'sk': f"{now:011d}#{uuid.uuid4()}",
+            'action': action,
+            'title': str(title or '')[:200],
+            'details': str(details or '')[:500],
+            'created_at': now,
+        })
+    except Exception as e:
+        print(f"Falha ao registrar atividade '{action}': {e}")
+
+
+def _auth_context(event) -> dict:
+    """Contexto do Authorizer: REST API (SAM) usa requestContext.authorizer;
+    HTTP API (Pulumi, payload 2.0) usa requestContext.authorizer.lambda."""
+    authorizer = (event.get('requestContext') or {}).get('authorizer') or {}
+    return authorizer.get('lambda') or authorizer
+
 
 def lambda_handler(event, context):
     try:
         # Obtém o ID do usuário autenticado diretamente do Authorizer
-        authorizer = event.get('requestContext', {}).get('authorizer', {})
-        user_id = authorizer.get('userId')
+        auth = _auth_context(event)
+        user_id = auth.get('userId')
 
         if not user_id:
             return _response(401, {"message": "Usuário não autenticado."})
@@ -118,12 +150,19 @@ def lambda_handler(event, context):
         if not (1 <= rating_val <= 5):
             return _response(400, {"message": "A avaliação ('rating') deve estar entre 1 e 5."})
 
+        image_url = str(body.get('image_url') or '').strip()
+        if image_url and not image_url.lower().startswith(('https://', 'http://', '/photos/')):
+            return _response(400, {"message": "O campo 'image_url' deve ser uma URL http(s) ou /photos/..."})
+
         rating_entry = {
             'user_id': str(user_id),
+            'user_name': str(auth.get('name') or body.get('user_name') or 'Skatista').strip()[:80],
             'rating': rating_val,
-            'comment': str(body.get('comment') or '').strip(),
+            'comment': str(body.get('comment') or '').strip()[:1000],
             'created_at': int(time.time())
         }
+        if image_url:
+            rating_entry['image_url'] = image_url
 
         track_id = str(track_id)
         updated_track, was_update = _save_rating(track_id, rating_entry)
@@ -133,6 +172,8 @@ def lambda_handler(event, context):
             return _response(409, {"message": "Conflito ao registrar avaliação. Tente novamente."})
 
         ratings = updated_track.get('ratings', [])
+        _log_activity(user_id, 'rating_saved', updated_track.get('name') or 'Pista',
+                      f"Nota: {rating_val}/5" + (f" • \"{rating_entry['comment']}\"" if rating_entry['comment'] else ''))
         return _response(200, {
             "message": "Avaliação atualizada com sucesso." if was_update else "Avaliação registrada com sucesso.",
             "updated": was_update,

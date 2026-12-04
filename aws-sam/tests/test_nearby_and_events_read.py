@@ -1,3 +1,4 @@
+from unittest import mock
 import os
 from decimal import Decimal
 
@@ -145,11 +146,33 @@ class GetEventsTests(LambdaTestCase):
         _, body = self.call(location="Mars")
         self.assertEqual((body["events"], body["count"]), ([], 0))
 
-    def test_tabela_vazia_usa_evento_de_exemplo(self):
+    def test_tabela_vazia_devolve_lista_vazia(self):
+        """Com tabela configurada não há evento fictício (ele daria 404 ao marcar interesse)."""
         self.tables["events"].scan.return_value = {"Items": []}
         status, body = self.call()
-        self.assertEqual((status, body["count"]), (200, 1))
-        self.assertEqual(body["events"][0]["id"], "event-1")
+        self.assertEqual((status, body["count"]), (200, 0))
+
+    def test_devolve_coordenadas_dono_e_interessados(self):
+        self.tables["events"].scan.return_value = {"Items": [
+            {"id": "e9", "name": "Jam", "location": "SJ", "date": "2026-12-01", "created_by": "u1",
+             "lat": Decimal("-27.5"), "lng": Decimal("-48.6"), "interested_users": {"u2", "u3"}},
+        ]}
+        _, body = self.call()
+        event = body["events"][0]
+        self.assertEqual((event["lat"], event["lng"], event["created_by"]), (-27.5, -48.6, "u1"))
+        self.assertEqual(event["interested_users"], [{"id": "u2"}, {"id": "u3"}])
+
+    def test_junta_nome_e_foto_dos_interessados(self):
+        os.environ["USERS_TABLE"] = "users"
+        self.tables["events"].scan.return_value = {"Items": [
+            {"id": "e9", "name": "Jam", "location": "SJ", "date": "2026-12-01", "interested_users": ["u2"]},
+        ]}
+        resource = mock.MagicMock()
+        resource.Table.side_effect = lambda name: self.tables[name]
+        resource.batch_get_item.return_value = {"Responses": {"users": [{"id": "u2", "name": "Ana", "picture": "p"}]}}
+        with mock.patch("boto3.resource", return_value=resource):
+            _, body = self.call()
+        self.assertEqual(body["events"][0]["interested_users"], [{"id": "u2", "name": "Ana", "picture": "p"}])
 
     def test_sem_TABLE_NAME_usa_evento_de_exemplo(self):
         os.environ.pop("TABLE_NAME")  # o setUp configurou a tabela; aqui ela não existe
@@ -158,8 +181,9 @@ class GetEventsTests(LambdaTestCase):
         self.assertEqual((status, body["count"]), (200, 1))
 
     def test_filtros_tambem_valem_para_o_evento_de_exemplo(self):
-        self.tables["events"].scan.return_value = {"Items": []}
-        self.assertEqual(self.call(location="Mars")[1]["count"], 0)
+        os.environ.pop("TABLE_NAME")
+        mod = self.load("get_events")
+        self.assertEqual(parse(mod.lambda_handler({"queryStringParameters": {"location": "Mars"}}, None))[1]["count"], 0)
 
     def test_le_todas_as_paginas_do_scan(self):
         self.tables["events"].scan.side_effect = [

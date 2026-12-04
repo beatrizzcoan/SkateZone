@@ -33,7 +33,7 @@ BASE_ENV = {
 ENV_TO_CLEAR = (
     "TABLE_NAME", "EVENTS_TABLE", "USERS_TABLE", "NOTIFICATIONS_TABLE",
     "DYNAMODB_ENDPOINT", "AWS_REGION", "JWT_SECRET", "GOOGLE_CLIENT_ID",
-    "DRY_RUN", "REMINDER_DAYS_BEFORE", "SMTP_HOST", "SMTP_PORT",
+    "DRY_RUN", "REMINDER_DAYS_BEFORE", "ACTIVITY_TABLE", "PHOTOS_BUCKET", "SMTP_HOST", "SMTP_PORT",
     "SMTP_USER", "SMTP_PASSWORD", "SMTP_FROM_NAME",
 )
 
@@ -72,11 +72,18 @@ def client_error(code="ConditionalCheckFailedException", operation="UpdateItem")
 
 
 def make_event(user_id="user-1", role="user", body=None, raw_body=None,
-               path=None, query=None, method=None, authenticated=True):
-    """Monta um evento do API Gateway já com o contexto do Authorizer."""
+               path=None, query=None, method=None, authenticated=True, http_api=False, name=None):
+    """Monta um evento do API Gateway já com o contexto do Authorizer.
+
+    http_api=True usa o formato do HTTP API (deploy via Pulumi), em que o contexto
+    fica em requestContext.authorizer.lambda.
+    """
     event = {"requestContext": {}}
     if authenticated:
-        event["requestContext"]["authorizer"] = {"userId": user_id, "role": role}
+        ctx = {"userId": user_id, "role": role}
+        if name is not None:
+            ctx["name"] = name
+        event["requestContext"]["authorizer"] = {"lambda": ctx} if http_api else ctx
     if body is not None:
         event["body"] = json.dumps(body)
     if raw_body is not None:

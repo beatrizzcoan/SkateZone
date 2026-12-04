@@ -1,3 +1,5 @@
+import uuid
+import time
 import json
 import os
 import boto3
@@ -27,12 +29,43 @@ def _response(status: int, payload: dict) -> dict:
         "body": json.dumps(payload, default=str)
     }
 
+ACTIVITY_TABLE = os.environ.get('ACTIVITY_TABLE', '')
+
+
+def _log_activity(user_id, action, title, details=''):
+    """RF07: grava a operação no histórico do usuário (tabela de atividades).
+
+    É best-effort: se o log falhar, a operação principal continua valendo.
+    """
+    if not ACTIVITY_TABLE or not user_id:
+        return
+    try:
+        now = int(time.time())
+        resource = boto3.resource('dynamodb', endpoint_url=os.environ.get('DYNAMODB_ENDPOINT') or None)
+        resource.Table(ACTIVITY_TABLE).put_item(Item={
+            'user_id': str(user_id),
+            'sk': f"{now:011d}#{uuid.uuid4()}",
+            'action': action,
+            'title': str(title or '')[:200],
+            'details': str(details or '')[:500],
+            'created_at': now,
+        })
+    except Exception as e:
+        print(f"Falha ao registrar atividade '{action}': {e}")
+
+
+def _auth_context(event) -> dict:
+    """Contexto do Authorizer: REST API (SAM) usa requestContext.authorizer;
+    HTTP API (Pulumi, payload 2.0) usa requestContext.authorizer.lambda."""
+    authorizer = (event.get('requestContext') or {}).get('authorizer') or {}
+    return authorizer.get('lambda') or authorizer
+
 
 def lambda_handler(event, context):
     event_id = None
     try:
         # Obtém os dados do usuário autenticado via Authorizer
-        authorizer = event.get('requestContext', {}).get('authorizer', {})
+        authorizer = _auth_context(event)
         user_id = authorizer.get('userId')
         user_role = authorizer.get('role', 'user')
 
@@ -57,7 +90,9 @@ def lambda_handler(event, context):
             delete_kwargs['ConditionExpression'] = "attribute_exists(id) AND created_by = :uid"
             delete_kwargs['ExpressionAttributeValues'] = {':uid': user_id}
 
-        table.delete_item(**delete_kwargs)
+        deleted = table.delete_item(ReturnValues="ALL_OLD", **delete_kwargs).get('Attributes') or {}
+        _log_activity(user_id, 'event_deleted', deleted.get('name') or event_id,
+                      f"Data: {deleted.get('date', '')} • Local: {deleted.get('location', '')}")
 
         return _response(200, {"message": "Evento removido com sucesso."})
 
