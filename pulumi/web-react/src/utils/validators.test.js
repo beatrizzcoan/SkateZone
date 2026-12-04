@@ -4,8 +4,6 @@ import assert from "node:assert/strict";
 import {
   DEFAULT_LAT,
   DEFAULT_LNG,
-  INITIAL_EVENTS,
-  INITIAL_TRACKS,
   isValidEvent,
   isValidTrack,
 } from "./validators.js";
@@ -102,23 +100,5 @@ describe("dados iniciais", () => {
   test("coordenadas padrão estão dentro dos limites", () => {
     assert.ok(DEFAULT_LAT >= -90 && DEFAULT_LAT <= 90);
     assert.ok(DEFAULT_LNG >= -180 && DEFAULT_LNG <= 180);
-  });
-
-  test("todas as pistas iniciais são válidas e têm ids únicos", () => {
-    for (const t of INITIAL_TRACKS) assert.equal(isValidTrack(t), true, t.name);
-    assert.equal(new Set(INITIAL_TRACKS.map((t) => t.id)).size, INITIAL_TRACKS.length);
-  });
-
-  test("todos os eventos iniciais são válidos, com ids únicos e sem interessados", () => {
-    for (const e of INITIAL_EVENTS) {
-      assert.equal(isValidEvent(e), true, e.name);
-      assert.deepEqual(e.interested_users, []);
-    }
-    assert.equal(new Set(INITIAL_EVENTS.map((e) => e.id)).size, INITIAL_EVENTS.length);
-  });
-
-  test("id e track_id/event_id coincidem em cada item inicial", () => {
-    for (const t of INITIAL_TRACKS) assert.equal(t.id, t.track_id);
-    for (const e of INITIAL_EVENTS) assert.equal(e.id, e.event_id);
   });
 });

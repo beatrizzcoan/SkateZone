@@ -3,7 +3,9 @@ import { useState } from "react";
 export default function Modals({
   activeModal,
   setActiveModal,
+  saving = false,
   user,
+  isAdmin = false,
   editCity,
   setEditCity,
   editStance,
@@ -143,7 +145,7 @@ export default function Modals({
             </div>
             <div className="modal-actions">
               <button type="button" className="btn-sec" onClick={() => setActiveModal(null)}>Cancelar</button>
-              <button type="button" className="btn-primary" onClick={handleSaveProfile}>Salvar</button>
+              <button type="button" className="btn-primary" onClick={handleSaveProfile} disabled={saving}>{saving ? "Salvando..." : "Salvar"}</button>
             </div>
           </div>
         </div>
@@ -161,6 +163,8 @@ export default function Modals({
 
             {userHistory.loading ? (
               <p style={{ fontSize: "13px", color: "var(--muted)" }}>Carregando histórico...</p>
+            ) : userHistory.error ? (
+              <p style={{ fontSize: "13px", color: "var(--red-text)" }}>Não foi possível carregar o histórico: {userHistory.error}</p>
             ) : (!userHistory.activities || userHistory.activities.length === 0) ? (
               <div style={{ background: "var(--panel-2)", padding: "20px", borderRadius: "10px", textAlign: "center", border: "1px solid var(--line-strong)" }}>
                 <p style={{ fontSize: "14px", color: "var(--muted)", margin: 0 }}>Nenhuma atividade registrada ainda.</p>
@@ -169,7 +173,7 @@ export default function Modals({
             ) : (
               <div style={{ display: "flex", flexDirection: "column", gap: "10px", maxHeight: "340px", overflowY: "auto", paddingRight: "4px" }}>
                 {userHistory.activities.map((act, idx) => (
-                  <div key={idx} style={{ background: "var(--panel-2)", padding: "12px 14px", borderRadius: "8px", border: "1px solid var(--line-strong)", display: "flex", alignItems: "center", gap: "12px" }}>
+                  <div key={act.id || idx} style={{ background: "var(--panel-2)", padding: "12px 14px", borderRadius: "8px", border: "1px solid var(--line-strong)", display: "flex", alignItems: "center", gap: "12px" }}>
                     <div style={{ fontSize: "18px", width: "34px", height: "34px", background: "var(--ink)", borderRadius: "50%", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
                       {act.icon}
                     </div>
@@ -180,7 +184,8 @@ export default function Modals({
                           {act.type}
                         </span>
                       </div>
-                      <p style={{ fontSize: "12px", color: "var(--muted)", margin: 0 }}>{act.details}</p>
+                      {act.details && <p style={{ fontSize: "12px", color: "var(--muted)", margin: 0 }}>{act.details}</p>}
+                      {act.when && <small style={{ fontSize: "11px", color: "var(--muted-2)" }}>{act.when}</small>}
                     </div>
                   </div>
                 ))}
@@ -241,7 +246,7 @@ export default function Modals({
             </div>
             <div className="modal-actions">
               <button type="button" className="btn-sec" onClick={() => setActiveModal(null)}>Cancelar</button>
-              <button type="button" className="btn-success" onClick={handleCreateTrack}>Cadastrar Pista</button>
+              <button type="button" className="btn-success" onClick={handleCreateTrack} disabled={saving}>{saving ? "Enviando..." : "Cadastrar Pista"}</button>
             </div>
           </div>
         </div>
@@ -266,7 +271,7 @@ export default function Modals({
             </div>
             <div className="modal-actions">
               <button type="button" className="btn-sec" onClick={() => setActiveModal(null)}>Cancelar</button>
-              <button type="button" className="btn-primary" style={{ background: "var(--red)" }} onClick={handleCreateEvent}>Cadastrar Evento</button>
+              <button type="button" className="btn-primary" style={{ background: "var(--red)" }} onClick={handleCreateEvent} disabled={saving}>{saving ? "Enviando..." : "Cadastrar Evento"}</button>
             </div>
           </div>
         </div>
@@ -291,7 +296,7 @@ export default function Modals({
             </div>
             <div className="modal-actions">
               <button type="button" className="btn-sec" onClick={() => setActiveModal(null)}>Cancelar</button>
-              <button type="button" className="btn-primary" onClick={handleUpdateEvent}>Salvar Alterações</button>
+              <button type="button" className="btn-primary" onClick={handleUpdateEvent} disabled={saving}>{saving ? "Salvando..." : "Salvar Alterações"}</button>
             </div>
           </div>
         </div>
@@ -316,7 +321,7 @@ export default function Modals({
             </div>
             <div className="modal-actions">
               <button type="button" className="btn-sec" onClick={() => setActiveModal(null)}>Cancelar</button>
-              <button type="button" className="btn-primary" onClick={handleUpdateTrack}>Salvar Alterações</button>
+              <button type="button" className="btn-primary" onClick={handleUpdateTrack} disabled={saving}>{saving ? "Salvando..." : "Salvar Alterações"}</button>
             </div>
           </div>
         </div>
@@ -365,7 +370,7 @@ export default function Modals({
                     const canDelete = canDeleteImage(imgObj, selectedTrack);
 
                     return (
-                      <div key={idx} style={{ position: "relative", borderRadius: "8px", overflow: "hidden", border: "1px solid var(--line-strong)", cursor: "pointer" }}>
+                      <div key={imgObj.id || imgUrl || idx} style={{ position: "relative", borderRadius: "8px", overflow: "hidden", border: "1px solid var(--line-strong)", cursor: "pointer" }}>
                         <img
                           src={imgUrl}
                           alt={`Foto ${idx + 1}`}
@@ -422,8 +427,9 @@ export default function Modals({
                         type="button"
                         style={{ padding: "6px 14px", fontSize: "12px", background: "var(--paper)", color: "var(--ink)", border: "none", borderRadius: "6px", cursor: "pointer", fontWeight: "600" }}
                         onClick={handleAddTrackImage}
+                        disabled={saving}
                       >
-                        Enviar Foto
+                        {saving ? "Enviando..." : "Enviar Foto"}
                       </button>
                     </div>
                   )}
@@ -447,18 +453,19 @@ export default function Modals({
                 <div style={{ display: "flex", flexDirection: "column", gap: "10px", maxHeight: "220px", overflowY: "auto", paddingRight: "4px" }}>
                   {trackRatings.map((item, idx) => {
                     const isMyComment = currentUserId && item.user_id && currentUserId === item.user_id;
+                    const canDeleteRating = isMyComment || isAdmin;
 
                     return (
-                      <div key={idx} style={{ background: "var(--panel-2)", padding: "12px", borderRadius: "8px", border: "1px solid var(--line-strong)" }}>
+                      <div key={item.user_id || idx} style={{ background: "var(--panel-2)", padding: "12px", borderRadius: "8px", border: "1px solid var(--line-strong)" }}>
                         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: item.comment ? "6px" : "0" }}>
                           <span style={{ fontSize: "13px", fontWeight: "600", color: "var(--paper)" }}>{item.user_name || "Skatista"}</span>
                           <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
                             <span style={{ fontSize: "13px", color: "var(--paper)" }}>{"★".repeat(Number(item.rating) || 5)}</span>
-                            {isMyComment && (
+                            {canDeleteRating && (
                               <button
                                 type="button"
                                 onClick={() => handleDeleteRating(item)}
-                                title="Excluir meu comentário"
+                                title={isMyComment ? "Excluir minha avaliação" : "Excluir avaliação (admin)"}
                                 style={{ background: "transparent", border: "none", color: "var(--red-text)", cursor: "pointer", fontSize: "14px", padding: "0 2px" }}
                               >
                                 🗑️
@@ -538,9 +545,10 @@ export default function Modals({
                   <button
                     type="button"
                     onClick={handleRateTrack}
+                    disabled={saving}
                     style={{ width: "100%", padding: "10px", background: "var(--paper)", color: "var(--ink)", border: "none", borderRadius: "6px", fontWeight: "700", fontSize: "13px", cursor: "pointer", marginTop: "4px" }}
                   >
-                    Enviar Avaliação
+                    {saving ? "Enviando..." : "Enviar Avaliação"}
                   </button>
                 </div>
               ) : (
