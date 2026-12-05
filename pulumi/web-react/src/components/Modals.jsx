@@ -1,5 +1,37 @@
 import { useState } from "react";
 import { formatRating } from "../utils/normalize";
+import { EVENT_TYPES, TRACK_STRUCTURES } from "../utils/options";
+
+function StructurePicker({ value, onChange }) {
+  const toggle = (item) =>
+    onChange(value.includes(item) ? value.filter((v) => v !== item) : [...value, item]);
+  return (
+    <div className="chip-picker" role="group" aria-label="Estrutura disponível">
+      {TRACK_STRUCTURES.map((item) => (
+        <label key={item} className={`chip-option${value.includes(item) ? " chip-option--on" : ""}`}>
+          <input type="checkbox" checked={value.includes(item)} onChange={() => toggle(item)} />
+          {item}
+        </label>
+      ))}
+    </div>
+  );
+}
+
+function EventTypeAndOrganizer({ type, setType, organizer, setOrganizer }) {
+  return (
+    <>
+      <label>Tipo / Modalidade *</label>
+      <select value={type} onChange={(e) => setType(e.target.value)}>
+        {EVENT_TYPES.map((t) => (
+          <option key={t} value={t}>{t}</option>
+        ))}
+      </select>
+
+      <label>Organizador</label>
+      <input type="text" value={organizer} onChange={(e) => setOrganizer(e.target.value)} maxLength={120} placeholder="Ex.: Associação de Skate de São José" />
+    </>
+  );
+}
 
 export default function Modals({
   activeModal,
@@ -20,6 +52,8 @@ export default function Modals({
   trackFormAddress,
   setTrackFormAddress,
   trackFormImage,
+  trackFormStructures = [],
+  setTrackFormStructures,
   handleImageUpload,
   handleGeocodeAddress,
   geocodingLoading,
@@ -32,6 +66,10 @@ export default function Modals({
   eventFormLocation,
   setEventFormLocation,
   eventFormDesc,
+  eventFormType = "Campeonato",
+  setEventFormType,
+  eventFormOrganizer = "",
+  setEventFormOrganizer,
   setEventFormDesc,
   handleCreateEvent,
   handleUpdateEvent,
@@ -216,6 +254,9 @@ export default function Modals({
                 <option value="Plaza">Plaza</option>
               </select>
 
+              <label>Estrutura disponível</label>
+              <StructurePicker value={trackFormStructures} onChange={setTrackFormStructures} />
+
               <label>Endereço / Referência *</label>
               <div style={{ display: "flex", gap: "8px" }}>
                 <input
@@ -264,6 +305,8 @@ export default function Modals({
               <label>Data *</label>
               <input type="date" value={eventFormDate} onChange={(e) => setEventFormDate(e.target.value)} required />
 
+              <EventTypeAndOrganizer type={eventFormType} setType={setEventFormType} organizer={eventFormOrganizer} setOrganizer={setEventFormOrganizer} />
+
               <label>Local / Pista *</label>
               <input type="text" value={eventFormLocation} onChange={(e) => setEventFormLocation(e.target.value)} placeholder="Ex.: Pista Beira-Mar de São José" required />
 
@@ -288,6 +331,8 @@ export default function Modals({
 
               <label>Data *</label>
               <input type="date" value={eventFormDate} onChange={(e) => setEventFormDate(e.target.value)} required />
+
+              <EventTypeAndOrganizer type={eventFormType} setType={setEventFormType} organizer={eventFormOrganizer} setOrganizer={setEventFormOrganizer} />
 
               <label>Local / Pista *</label>
               <input type="text" value={eventFormLocation} onChange={(e) => setEventFormLocation(e.target.value)} required />
@@ -317,6 +362,9 @@ export default function Modals({
                 <option value="Mini Ramp">Mini Ramp</option>
                 <option value="Plaza">Plaza</option>
               </select>
+
+              <label>Estrutura disponível</label>
+              <StructurePicker value={trackFormStructures} onChange={setTrackFormStructures} />
               <label>Endereço / Referência *</label>
               <input type="text" value={trackFormAddress} onChange={(e) => setTrackFormAddress(e.target.value)} required />
             </div>
@@ -347,6 +395,13 @@ export default function Modals({
                 <p className={`card-rating${selectedTrack.ratingsCount ? "" : " card-rating--empty"}`} style={{ marginTop: "6px" }}>
                   {formatRating(selectedTrack)}
                 </p>
+                {selectedTrack.structures?.length > 0 && (
+                  <ul className="structure-tags" aria-label="Estrutura disponível">
+                    {selectedTrack.structures.map((item) => (
+                      <li key={item}>{item}</li>
+                    ))}
+                  </ul>
+                )}
               </div>
               
               {canModifyItem(selectedTrack) && (

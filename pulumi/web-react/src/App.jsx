@@ -12,6 +12,7 @@ import {
   escapeHtml, filterEvents, formatRating, normalizeEvent, normalizeTrack, sortByDistance, sortRatings, toActivity,
 } from "./utils/normalize";
 import { prepareImage } from "./utils/image";
+import { EVENT_TYPES } from "./utils/options";
 import { api, clearLegacyLocalData, enc, onUnauthorized, session } from "./api";
 
 import Header from "./components/Header";
@@ -55,14 +56,14 @@ export default function App() {
   // RF18: distâncias (km) por id de pista, vindas de GET /tracks/nearby
   const [nearby, setNearby] = useState({ loading: false, distances: null, error: "" });
   // RF13: filtros da agenda
-  const [eventFilters, setEventFilters] = useState({ place: "", from: "", to: "" });
+  const [eventFilters, setEventFilters] = useState({ place: "", from: "", to: "", type: "" });
 
   const visibleTracks = useMemo(
     () => (nearby.distances ? sortByDistance(tracks, nearby.distances) : tracks),
     [tracks, nearby.distances]
   );
   const visibleEvents = useMemo(() => filterEvents(events, eventFilters), [events, eventFilters]);
-  const hasEventFilters = Boolean(eventFilters.place || eventFilters.from || eventFilters.to);
+  const hasEventFilters = Boolean(eventFilters.place || eventFilters.from || eventFilters.to || eventFilters.type);
 
   const [statusMsg, setStatusMsg] = useState("");
   const [saving, setSaving] = useState(false);
@@ -83,6 +84,7 @@ export default function App() {
   const [trackFormType, setTrackFormType] = useState("Street");
   const [trackFormAddress, setTrackFormAddress] = useState("");
   const [trackFormImage, setTrackFormImage] = useState("");
+  const [trackFormStructures, setTrackFormStructures] = useState([]);
   const [detailImageUpload, setDetailImageUpload] = useState("");
   const [ratingScore, setRatingScore] = useState(5);
   const [ratingComment, setRatingComment] = useState("");
@@ -92,6 +94,8 @@ export default function App() {
   const [eventFormDate, setEventFormDate] = useState("");
   const [eventFormLocation, setEventFormLocation] = useState("");
   const [eventFormDesc, setEventFormDesc] = useState("");
+  const [eventFormType, setEventFormType] = useState("Campeonato");
+  const [eventFormOrganizer, setEventFormOrganizer] = useState("");
 
   // Só a sessão (token + usuário logado) fica no navegador
   const [user, setUser] = useState(() => session.restore());
@@ -542,6 +546,8 @@ export default function App() {
     setEventFormDate("");
     setEventFormLocation("");
     setEventFormDesc("");
+    setEventFormType("Campeonato");
+    setEventFormOrganizer(user?.name || "");
   };
 
   const handleCreateEvent = async () => {
@@ -554,6 +560,8 @@ export default function App() {
           date: eventFormDate,
           location: eventFormLocation.trim(),
           description: eventFormDesc.trim(),
+          type: eventFormType,
+          organizer: eventFormOrganizer.trim(),
           lat: parseFloat(lat),
           lng: parseFloat(lng),
         },
@@ -579,6 +587,8 @@ export default function App() {
     setEventFormDate(ev.date || "");
     setEventFormLocation(ev.location || "");
     setEventFormDesc(ev.description || "");
+    setEventFormType(ev.type || "Outro");
+    setEventFormOrganizer(ev.organizer || "");
     setActiveModal("edit_event");
   };
 
@@ -596,6 +606,8 @@ export default function App() {
           date: eventFormDate,
           location: eventFormLocation.trim(),
           description: eventFormDesc.trim(),
+          type: eventFormType,
+          organizer: eventFormOrganizer.trim(),
           track_id: selectedEvent.track_id || "",
           ...(selectedEvent.lat != null ? { lat: selectedEvent.lat, lng: selectedEvent.lng } : {}),
         },
@@ -644,6 +656,7 @@ export default function App() {
           name: trackFormName.trim(),
           type: trackFormType,
           address: trackFormAddress.trim(),
+          structures: trackFormStructures,
           lat: parseFloat(lat),
           lng: parseFloat(lng),
         },
@@ -682,6 +695,7 @@ export default function App() {
     setTrackFormName(track.name || "");
     setTrackFormType(track.type || "Street");
     setTrackFormAddress(track.address || "");
+    setTrackFormStructures(track.structures || []);
     setActiveModal("edit_track");
   };
 
@@ -697,7 +711,7 @@ export default function App() {
     const ok = await runAction(async () => {
       await api.put(
         `/tracks/${enc(selectedTrack.id)}`,
-        { name: trackFormName.trim(), type: trackFormType, address: trackFormAddress.trim() },
+        { name: trackFormName.trim(), type: trackFormType, address: trackFormAddress.trim(), structures: trackFormStructures },
         { auth: true }
       );
       await loadTracks();
@@ -742,6 +756,7 @@ export default function App() {
       setTrackFormName("");
       setTrackFormAddress("");
       setTrackFormImage("");
+      setTrackFormStructures([]);
       setActiveModal("new_track");
     } else {
       resetEventForm();
@@ -784,6 +799,8 @@ export default function App() {
         trackFormAddress={trackFormAddress}
         setTrackFormAddress={setTrackFormAddress}
         trackFormImage={trackFormImage}
+        trackFormStructures={trackFormStructures}
+        setTrackFormStructures={setTrackFormStructures}
         handleImageUpload={handleImageUpload}
         handleGeocodeAddress={handleGeocodeAddress}
         geocodingLoading={geocodingLoading}
@@ -797,6 +814,10 @@ export default function App() {
         setEventFormLocation={setEventFormLocation}
         eventFormDesc={eventFormDesc}
         setEventFormDesc={setEventFormDesc}
+        eventFormType={eventFormType}
+        setEventFormType={setEventFormType}
+        eventFormOrganizer={eventFormOrganizer}
+        setEventFormOrganizer={setEventFormOrganizer}
         handleCreateEvent={handleCreateEvent}
         handleUpdateEvent={handleUpdateEvent}
         selectedTrack={selectedTrack}
@@ -883,6 +904,18 @@ export default function App() {
                 />
               </label>
               <label className="filter-field">
+                <span>Tipo</span>
+                <select
+                  value={eventFilters.type}
+                  onChange={(e) => setEventFilters((f) => ({ ...f, type: e.target.value }))}
+                >
+                  <option value="">Todos</option>
+                  {EVENT_TYPES.map((t) => (
+                    <option key={t} value={t}>{t}</option>
+                  ))}
+                </select>
+              </label>
+              <label className="filter-field">
                 <span>De</span>
                 <input
                   type="date"
@@ -900,7 +933,7 @@ export default function App() {
                 />
               </label>
               {hasEventFilters && (
-                <button type="button" className="btn btn-ghost" onClick={() => setEventFilters({ place: "", from: "", to: "" })}>
+                <button type="button" className="btn btn-ghost" onClick={() => setEventFilters({ place: "", from: "", to: "", type: "" })}>
                   Limpar filtros
                 </button>
               )}

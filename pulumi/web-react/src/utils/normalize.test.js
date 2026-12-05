@@ -86,8 +86,8 @@ describe("RF18 - pistas próximas", () => {
 
 describe("RF13 - filtro de eventos", () => {
   const events = [
-    { id: "1", name: "Jam", location: "Pista Beira-Mar, São José", date: "2026-12-10" },
-    { id: "2", name: "Best Trick", location: "Florianópolis", date: "2026-12-20" },
+    { id: "1", name: "Jam", location: "Pista Beira-Mar, São José", date: "2026-12-10", type: "Sessão / Jam" },
+    { id: "2", name: "Best Trick", location: "Florianópolis", date: "2026-12-20", type: "Campeonato" },
     { id: "3", name: "Sem data", location: "São José", date: "" },
   ];
   test("por local, sem acento e sem diferenciar maiúsculas", () => {
@@ -99,7 +99,36 @@ describe("RF13 - filtro de eventos", () => {
     assert.deepEqual(filterEvents(events, { from: "2026-12-11", to: "2026-12-20" }).map((e) => e.id), ["2"]);
     assert.deepEqual(filterEvents(events, { to: "2026-12-10" }).map((e) => e.id), ["1"]);
   });
+  test("por tipo (evento sem tipo conta como Outro)", () => {
+    assert.deepEqual(filterEvents(events, { type: "Campeonato" }).map((e) => e.id), ["2"]);
+    assert.deepEqual(filterEvents(events, { type: "Outro" }).map((e) => e.id), ["3"]);
+    assert.deepEqual(filterEvents(events, { type: "Campeonato", place: "sao jose" }).map((e) => e.id), []);
+  });
   test("sem filtros devolve tudo", () => {
     assert.equal(filterEvents(events, {}).length, 3);
+  });
+});
+
+describe("RF11 e RF19 - novos campos", () => {
+  test("evento traz tipo e organizador, com padrões", () => {
+    const e = normalizeEvent({ id: "e", name: "Copa", type: "Campeonato", organizer: "Loja X" });
+    assert.equal(e.type, "Campeonato");
+    assert.equal(e.organizer, "Loja X");
+    const legado = normalizeEvent({ id: "e2", name: "Antigo" });
+    assert.equal(legado.type, "Outro");
+    assert.equal(legado.organizer, "");
+  });
+  test("pista traz a lista de estruturas", () => {
+    assert.deepEqual(normalizeTrack({ id: "t", structures: ["Bowl", "Gap"] }).structures, ["Bowl", "Gap"]);
+    assert.deepEqual(normalizeTrack({ id: "t" }).structures, []);
+  });
+  test("listas do front batem com as da API", async () => {
+    const { EVENT_TYPES, TRACK_STRUCTURES } = await import("./options.js");
+    const fs = await import("node:fs");
+    const read = (p) => fs.readFileSync(new URL(p, import.meta.url), "utf8");
+    const lambdaEvent = read("../../../../aws-sam/post_event/app.py");
+    const lambdaTrack = read("../../../../aws-sam/post_track/app.py");
+    for (const t of EVENT_TYPES) assert.ok(lambdaEvent.includes(`"${t}"`), `tipo ausente na Lambda: ${t}`);
+    for (const t of TRACK_STRUCTURES) assert.ok(lambdaTrack.includes(`"${t}"`), `estrutura ausente na Lambda: ${t}`);
   });
 });

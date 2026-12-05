@@ -25,8 +25,10 @@ export default function EventCard({ event, userId, canModify, onInterest, onOpen
             )}
           </div>
           <div className="event-info">
+            <span className="badge badge-type">{event.type || "Outro"}</span>
             <h3>{event.name || event.titulo}</h3>
             <p className="card-meta">{event.location || event.local}</p>
+            {event.organizer && <p className="card-meta">Organização: {event.organizer}</p>}
           </div>
         </div>
 

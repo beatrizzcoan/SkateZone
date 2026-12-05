@@ -37,6 +37,14 @@ export default function TrackCard({ track, distanceKm, canModify, onSelectDetail
         <h3>{track.name || track.nome}</h3>
         <p className="card-meta">{track.address || track.endereco || "Grande Florianópolis"}</p>
         <p className={`card-rating${track.ratingsCount ? "" : " card-rating--empty"}`}>{formatRating(track)}</p>
+        {track.structures?.length > 0 && (
+          <ul className="structure-tags" aria-label="Estrutura disponível">
+            {track.structures.slice(0, 4).map((item) => (
+              <li key={item}>{item}</li>
+            ))}
+            {track.structures.length > 4 && <li className="structure-more">+{track.structures.length - 4}</li>}
+          </ul>
+        )}
       </div>
 
       <div className="card-actions">

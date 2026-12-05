@@ -298,3 +298,26 @@ button { font-family: inherit; }
   .filter-field, .filter-field.filter-place { flex: 1 1 100%; }
   .filters-bar .btn-ghost { width: 100%; }
 }
+
+/* ---------- Estrutura da pista (RF19) e tipo de evento (RF11) ---------- */
+.structure-tags { list-style: none; display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; padding: 0; }
+.structure-tags li {
+  font-size: 12px; font-weight: 600; color: var(--text-2);
+  border: 1px solid var(--line-strong); border-radius: 999px; padding: 3px 9px;
+}
+.structure-tags .structure-more { color: var(--muted); }
+.chip-picker { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip-option {
+  display: inline-flex; align-items: center; gap: 6px; cursor: pointer; user-select: none;
+  font-size: 12px !important; font-weight: 600; color: var(--text-2) !important;
+  border: 2px solid var(--line-strong); border-radius: 999px; padding: 5px 11px;
+}
+.chip-option input { position: absolute; opacity: 0; width: 1px; height: 1px; pointer-events: none; }
+.chip-option:focus-within { border-color: var(--paper); }
+.chip-option--on { background: var(--paper); border-color: var(--paper); color: var(--ink) !important; }
+.card--event .badge-type { margin-bottom: 6px; }
+.filter-field select {
+  width: 100%; padding: 9px 11px; background: var(--ink); border: 2px solid var(--line-strong);
+  color: var(--paper); border-radius: 5px; font-size: 14px; font-family: var(--body);
+}
+.filter-field select:focus { outline: none; border-color: var(--paper); }

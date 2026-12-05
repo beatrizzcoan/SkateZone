@@ -27,6 +27,7 @@ export function normalizeTrack(t) {
     lng: toNumber(t.lng ?? t.longitude),
     created_by: t.created_by ?? t.user_id ?? null,
     images: (t.photos ?? t.images ?? []).map((p) => normalizePhoto(p)).filter(Boolean),
+    structures: Array.isArray(t.structures) ? t.structures.map(String) : [],
     ratings,
     ratingsCount: values.length,
     average: values.length ? Math.round((values.reduce((a, b) => a + b, 0) / values.length) * 10) / 10 : null,
@@ -68,12 +69,13 @@ const fold = (text) =>
     .trim();
 
 /**
- * RF13: filtra eventos por local/cidade (texto, sem acento e sem diferenciar maiúsculas)
- * e por período de datas (YYYY-MM-DD, limites inclusivos).
+ * RF13: filtra eventos por local/cidade (texto, sem acento e sem diferenciar maiúsculas),
+ * por tipo (RF11) e por período de datas (YYYY-MM-DD, limites inclusivos).
  */
-export function filterEvents(events, { place = "", from = "", to = "" } = {}) {
+export function filterEvents(events, { place = "", from = "", to = "", type = "" } = {}) {
   const wanted = fold(place);
   return events.filter((e) => {
+    if (type && (e.type || "Outro") !== type) return false;
     if (wanted && !fold(`${e.location} ${e.name}`).includes(wanted)) return false;
     if ((from || to) && !e.date) return false;
     const day = String(e.date || "").slice(0, 10);
@@ -98,6 +100,8 @@ export function normalizeEvent(e) {
     lat: toNumber(e.lat),
     lng: toNumber(e.lng),
     created_by: e.created_by ?? e.user_id ?? null,
+    type: e.type || "Outro",
+    organizer: e.organizer || "",
     interested_users: interested,
   };
 }
