@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useCallback } from "react";
+import { useState, useEffect, useRef, useCallback, useMemo } from "react";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import "./App.css";
@@ -8,7 +8,9 @@ import markerIcon from "leaflet/dist/images/marker-icon.png";
 import markerShadow from "leaflet/dist/images/marker-shadow.png";
 
 import { DEFAULT_LAT, DEFAULT_LNG, isValidTrack, isValidEvent } from "./utils/validators";
-import { escapeHtml, normalizeEvent, normalizeTrack, sortRatings, toActivity } from "./utils/normalize";
+import {
+  escapeHtml, filterEvents, formatRating, normalizeEvent, normalizeTrack, sortByDistance, sortRatings, toActivity,
+} from "./utils/normalize";
 import { prepareImage } from "./utils/image";
 import { api, clearLegacyLocalData, enc, onUnauthorized, session } from "./api";
 
@@ -39,6 +41,7 @@ export default function App() {
   const mapRef = useRef(null);
   const markersLayerRef = useRef(null);
   const tempMarkerRef = useRef(null);
+  const userMarkerRef = useRef(null);
   // Os botões dos popups do Leaflet chamam sempre a versão mais recente dos handlers
   const popupHandlersRef = useRef({});
 
@@ -48,6 +51,18 @@ export default function App() {
 
   const [tracks, setTracks] = useState([]);
   const [events, setEvents] = useState([]);
+
+  // RF18: distâncias (km) por id de pista, vindas de GET /tracks/nearby
+  const [nearby, setNearby] = useState({ loading: false, distances: null, error: "" });
+  // RF13: filtros da agenda
+  const [eventFilters, setEventFilters] = useState({ place: "", from: "", to: "" });
+
+  const visibleTracks = useMemo(
+    () => (nearby.distances ? sortByDistance(tracks, nearby.distances) : tracks),
+    [tracks, nearby.distances]
+  );
+  const visibleEvents = useMemo(() => filterEvents(events, eventFilters), [events, eventFilters]);
+  const hasEventFilters = Boolean(eventFilters.place || eventFilters.from || eventFilters.to);
 
   const [statusMsg, setStatusMsg] = useState("");
   const [saving, setSaving] = useState(false);
@@ -380,7 +395,7 @@ export default function App() {
             kind: "Pista",
             kindClass: "",
             title: track.name || "Pista SkateZone",
-            line: track.type || "Street",
+            line: `${track.type || "Street"} · ${formatRating(track)}`,
             small: track.address,
             buttonText: "Ver Detalhes e Avaliar",
             onClick: () => popupHandlersRef.current.selectTrack(track),
@@ -388,7 +403,7 @@ export default function App() {
         );
       });
     } else {
-      events.forEach((ev) => {
+      visibleEvents.forEach((ev) => {
         const marker = L.marker([ev.lat ?? DEFAULT_LAT, ev.lng ?? DEFAULT_LNG], { icon: eventPin }).addTo(layer);
         marker.bindPopup(
           buildPopup({
@@ -403,7 +418,58 @@ export default function App() {
         );
       });
     }
-  }, [activeTab, tracks, events]);
+  }, [activeTab, tracks, visibleEvents]);
+
+  // ---------------------------------------------------------------- pistas próximas (RF18)
+  const clearNearby = () => {
+    setNearby({ loading: false, distances: null, error: "" });
+    if (userMarkerRef.current && mapRef.current) {
+      mapRef.current.removeLayer(userMarkerRef.current);
+      userMarkerRef.current = null;
+    }
+  };
+
+  const handleFindNearby = () => {
+    if (!navigator.geolocation) {
+      setNearby({ loading: false, distances: null, error: "Seu navegador não informa a localização." });
+      return;
+    }
+    setNearby((prev) => ({ ...prev, loading: true, error: "" }));
+    navigator.geolocation.getCurrentPosition(
+      async ({ coords }) => {
+        const { latitude, longitude } = coords;
+        try {
+          const data = await api.get(`/tracks/nearby?lat=${latitude}&lng=${longitude}`);
+          const distances = {};
+          (data?.nearbyTracks || []).forEach((t) => {
+            if (t?.id != null && Number.isFinite(Number(t.distanceKm))) distances[t.id] = Number(t.distanceKm);
+          });
+          setNearby({ loading: false, distances, error: "" });
+
+          const map = mapRef.current;
+          if (map) {
+            if (userMarkerRef.current) map.removeLayer(userMarkerRef.current);
+            userMarkerRef.current = L.circleMarker([latitude, longitude], {
+              radius: 9, color: "#fbfaf7", weight: 3, fillColor: "#ad1927", fillOpacity: 1,
+            })
+              .addTo(map)
+              .bindPopup("Você está aqui");
+            map.setView([latitude, longitude], 13);
+          }
+        } catch (err) {
+          setNearby({ loading: false, distances: null, error: err.message });
+        }
+      },
+      (err) => {
+        const message =
+          err.code === err.PERMISSION_DENIED
+            ? "Permita o acesso à localização no navegador para ver as pistas próximas."
+            : "Não foi possível obter a sua localização. Tente de novo.";
+        setNearby({ loading: false, distances: null, error: message });
+      },
+      { enableHighAccuracy: true, timeout: 15000, maximumAge: 60000 }
+    );
+  };
 
   // ---------------------------------------------------------------- perfil e histórico
   const handleOpenProfile = () => {
@@ -764,14 +830,31 @@ export default function App() {
           <section className="section-container">
             <div className="section-header">
               <h2>Pistas e spots</h2>
-              <span className="count-tag">{tracks.length} locais no mapa</span>
+              <div className="section-tools">
+                {nearby.distances ? (
+                  <button type="button" className="btn btn-ghost" onClick={clearNearby}>
+                    Limpar proximidade
+                  </button>
+                ) : (
+                  <button type="button" className="btn btn-red" onClick={handleFindNearby} disabled={nearby.loading}>
+                    {nearby.loading ? "Localizando..." : "📍 Pistas perto de mim"}
+                  </button>
+                )}
+                <span className="count-tag">{tracks.length} locais no mapa</span>
+              </div>
             </div>
 
+            {nearby.error && <p className="status-error">{nearby.error}</p>}
+            {nearby.distances && (
+              <p className="filters-note">Ordenadas da mais próxima para a mais distante da sua localização.</p>
+            )}
+
             <div className="cards-grid">
-              {tracks.map((track) => (
+              {visibleTracks.map((track) => (
                 <TrackCard
                   key={track.id}
                   track={track}
+                  distanceKm={nearby.distances?.[track.id]}
                   canModify={canModifyItem(track)}
                   onSelectDetails={handleSelectTrackDetails}
                   onOpenEdit={handleOpenEditTrack}
@@ -784,11 +867,51 @@ export default function App() {
           <section className="section-container">
             <div className="section-header">
               <h2>Eventos e campeonatos</h2>
-              <span className="count-tag">{events.length} eventos no mapa</span>
+              <span className="count-tag">
+                {hasEventFilters ? `${visibleEvents.length} de ${events.length} eventos` : `${events.length} eventos no mapa`}
+              </span>
             </div>
 
+            <form className="filters-bar" onSubmit={(e) => e.preventDefault()} aria-label="Filtrar eventos">
+              <label className="filter-field filter-place">
+                <span>Cidade ou local</span>
+                <input
+                  type="search"
+                  value={eventFilters.place}
+                  onChange={(e) => setEventFilters((f) => ({ ...f, place: e.target.value }))}
+                  placeholder="Ex.: São José"
+                />
+              </label>
+              <label className="filter-field">
+                <span>De</span>
+                <input
+                  type="date"
+                  value={eventFilters.from}
+                  onChange={(e) => setEventFilters((f) => ({ ...f, from: e.target.value }))}
+                />
+              </label>
+              <label className="filter-field">
+                <span>Até</span>
+                <input
+                  type="date"
+                  value={eventFilters.to}
+                  min={eventFilters.from || undefined}
+                  onChange={(e) => setEventFilters((f) => ({ ...f, to: e.target.value }))}
+                />
+              </label>
+              {hasEventFilters && (
+                <button type="button" className="btn btn-ghost" onClick={() => setEventFilters({ place: "", from: "", to: "" })}>
+                  Limpar filtros
+                </button>
+              )}
+            </form>
+
+            {hasEventFilters && visibleEvents.length === 0 && (
+              <p className="filters-note">Nenhum evento encontrado com esses filtros.</p>
+            )}
+
             <div className="cards-grid">
-              {events.map((ev) => (
+              {visibleEvents.map((ev) => (
                 <EventCard
                   key={ev.id}
                   event={ev}

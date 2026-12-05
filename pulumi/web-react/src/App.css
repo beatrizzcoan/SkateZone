@@ -268,3 +268,33 @@ button { font-family: inherit; }
   *, *::before, *::after { transition: none !important; }
   .card:hover, .btn:hover { transform: none; }
 }
+/* ---------- Pistas próximas (RF18), média (RF22) e filtros de eventos (RF13) ---------- */
+.section-tools { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.section-tools .btn[disabled] { opacity: .6; cursor: wait; }
+.card-badges { display: flex; gap: 6px; flex-wrap: wrap; }
+.badge-distance { background: var(--paper); color: var(--ink); }
+.card-rating { font-size: 13px; font-weight: 700; color: var(--paper); margin-top: 6px; }
+.card-rating--empty { font-weight: 500; color: var(--muted-2); }
+.filters-note { font-size: 13px; color: var(--muted); margin-top: -8px; }
+
+.filters-bar {
+  display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px;
+  background: var(--panel); border: 2px solid var(--line); border-radius: 8px; padding: 14px 16px;
+}
+.filter-field { display: flex; flex-direction: column; gap: 6px; flex: 1 1 150px; }
+.filter-field.filter-place { flex: 2 1 240px; }
+.filter-field span { font-size: 12px; font-weight: 600; color: var(--text-2); }
+.filter-field input {
+  width: 100%; padding: 9px 11px; background: var(--ink); border: 2px solid var(--line-strong);
+  color: var(--paper); border-radius: 5px; font-size: 14px; font-family: var(--body); color-scheme: dark;
+}
+.filter-field input:focus { outline: none; border-color: var(--paper); }
+.filters-bar .btn-ghost { flex: 0 0 auto; }
+
+@media (max-width: 720px) {
+  .section-tools { width: 100%; }
+  .section-tools .btn { flex: 1; }
+  .filters-bar { padding: 12px; }
+  .filter-field, .filter-field.filter-place { flex: 1 1 100%; }
+  .filters-bar .btn-ghost { width: 100%; }
+}

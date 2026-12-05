@@ -1,4 +1,6 @@
-export default function TrackCard({ track, canModify, onSelectDetails, onOpenEdit, onDelete }) {
+import { formatDistance, formatRating } from "../utils/normalize";
+
+export default function TrackCard({ track, distanceKm, canModify, onSelectDetails, onOpenEdit, onDelete }) {
   // Extrai a primeira imagem disponível da pista
   const getFirstImage = () => {
     if (track.images && track.images.length > 0) {
@@ -28,9 +30,13 @@ export default function TrackCard({ track, canModify, onSelectDetails, onOpenEdi
       </div>
 
       <div className="card-body">
-        <span className="badge badge-type">{track.type || track.tipo || "Street"}</span>
+        <div className="card-badges">
+          <span className="badge badge-type">{track.type || track.tipo || "Street"}</span>
+          {distanceKm != null && <span className="badge badge-distance">{formatDistance(distanceKm)}</span>}
+        </div>
         <h3>{track.name || track.nome}</h3>
         <p className="card-meta">{track.address || track.endereco || "Grande Florianópolis"}</p>
+        <p className={`card-rating${track.ratingsCount ? "" : " card-rating--empty"}`}>{formatRating(track)}</p>
       </div>
 
       <div className="card-actions">

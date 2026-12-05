@@ -28,8 +28,59 @@ export function normalizeTrack(t) {
     created_by: t.created_by ?? t.user_id ?? null,
     images: (t.photos ?? t.images ?? []).map((p) => normalizePhoto(p)).filter(Boolean),
     ratings,
+    ratingsCount: values.length,
     average: values.length ? Math.round((values.reduce((a, b) => a + b, 0) / values.length) * 10) / 10 : null,
   };
+}
+
+/** RF22: "★ 4,5 · 2 avaliações" ou "Sem avaliações". */
+export function formatRating(track) {
+  const count = Number(track?.ratingsCount) || 0;
+  if (!count || track?.average == null) return "Sem avaliações";
+  const avg = Number(track.average).toFixed(1).replace(".", ",");
+  return `★ ${avg} · ${count} ${count === 1 ? "avaliação" : "avaliações"}`;
+}
+
+/** RF18: distância legível ("850 m", "3,4 km"). */
+export function formatDistance(km) {
+  const n = Number(km);
+  if (km == null || !Number.isFinite(n) || n < 0) return "";
+  if (n < 1) return `${Math.round(n * 1000)} m`;
+  return `${n.toFixed(1).replace(".", ",")} km`;
+}
+
+/** Ordena pistas pela distância conhecida; as sem distância ficam no fim, na ordem original. */
+export function sortByDistance(tracks, distances = {}) {
+  const has = (t) => Number.isFinite(distances[t.id]);
+  return [...tracks].sort((a, b) => {
+    if (has(a) && has(b)) return distances[a.id] - distances[b.id];
+    if (has(a)) return -1;
+    if (has(b)) return 1;
+    return 0;
+  });
+}
+
+const fold = (text) =>
+  String(text ?? "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .trim();
+
+/**
+ * RF13: filtra eventos por local/cidade (texto, sem acento e sem diferenciar maiúsculas)
+ * e por período de datas (YYYY-MM-DD, limites inclusivos).
+ */
+export function filterEvents(events, { place = "", from = "", to = "" } = {}) {
+  const wanted = fold(place);
+  return events.filter((e) => {
+    if (wanted && !fold(`${e.location} ${e.name}`).includes(wanted)) return false;
+    if ((from || to) && !e.date) return false;
+    const day = String(e.date || "").slice(0, 10);
+    if (from && day < from) return false;
+    if (to && day > to) return false;
+    return true;
+  });
 }
 
 export function normalizeEvent(e) {

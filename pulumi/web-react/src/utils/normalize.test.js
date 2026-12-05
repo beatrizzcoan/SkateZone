@@ -1,6 +1,9 @@
 import { test, describe } from "node:test";
 import assert from "node:assert/strict";
-import { escapeHtml, normalizeEvent, normalizeTrack, sortRatings, toActivity } from "./normalize.js";
+import {
+  escapeHtml, filterEvents, formatDistance, formatRating, normalizeEvent, normalizeTrack,
+  sortByDistance, sortRatings, toActivity,
+} from "./normalize.js";
 
 describe("normalizeTrack", () => {
   test("usa photos da API e aceita fotos no formato antigo (string)", () => {
@@ -15,6 +18,7 @@ describe("normalizeTrack", () => {
       { id: "p1", url: "/photos/tracks/t1/p1.jpg", user_id: "u2" },
     ]);
     assert.equal(t.average, 4.5);
+    assert.equal(t.ratingsCount, 2);
   });
 
   test("campos em português e ausentes", () => {
@@ -52,4 +56,50 @@ test("toActivity traduz a ação do backend", () => {
 
 test("escapeHtml neutraliza HTML vindo do servidor", () => {
   assert.equal(escapeHtml(`<img src=x onerror="alert('1')">&`), "&lt;img src=x onerror=&quot;alert(&#39;1&#39;)&quot;&gt;&amp;");
+});
+
+describe("RF22 - média de avaliação", () => {
+  test("mostra média com vírgula e quantidade", () => {
+    assert.equal(formatRating(normalizeTrack({ id: "t", ratings: [{ rating: 4 }, { rating: 5 }] })), "★ 4,5 · 2 avaliações");
+    assert.equal(formatRating(normalizeTrack({ id: "t", ratings: [{ rating: 3 }] })), "★ 3,0 · 1 avaliação");
+  });
+  test("sem avaliações", () => {
+    assert.equal(formatRating(normalizeTrack({ id: "t" })), "Sem avaliações");
+    assert.equal(formatRating(null), "Sem avaliações");
+  });
+});
+
+describe("RF18 - pistas próximas", () => {
+  test("formata distância em metros e quilômetros", () => {
+    assert.equal(formatDistance(0.85), "850 m");
+    assert.equal(formatDistance(3.44), "3,4 km");
+    assert.equal(formatDistance(null), "");
+    assert.equal(formatDistance("abc"), "");
+  });
+  test("ordena pela distância e deixa as desconhecidas no fim", () => {
+    const tracks = [{ id: "a" }, { id: "b" }, { id: "c" }, { id: "d" }];
+    const sorted = sortByDistance(tracks, { c: 0.5, a: 2, d: 1 });
+    assert.deepEqual(sorted.map((t) => t.id), ["c", "d", "a", "b"]);
+    assert.deepEqual(sortByDistance(tracks).map((t) => t.id), ["a", "b", "c", "d"]);
+  });
+});
+
+describe("RF13 - filtro de eventos", () => {
+  const events = [
+    { id: "1", name: "Jam", location: "Pista Beira-Mar, São José", date: "2026-12-10" },
+    { id: "2", name: "Best Trick", location: "Florianópolis", date: "2026-12-20" },
+    { id: "3", name: "Sem data", location: "São José", date: "" },
+  ];
+  test("por local, sem acento e sem diferenciar maiúsculas", () => {
+    assert.deepEqual(filterEvents(events, { place: "sao jose" }).map((e) => e.id), ["1", "3"]);
+    assert.deepEqual(filterEvents(events, { place: "FLORIANOPOLIS" }).map((e) => e.id), ["2"]);
+  });
+  test("por período com limites inclusivos", () => {
+    assert.deepEqual(filterEvents(events, { from: "2026-12-10" }).map((e) => e.id), ["1", "2"]);
+    assert.deepEqual(filterEvents(events, { from: "2026-12-11", to: "2026-12-20" }).map((e) => e.id), ["2"]);
+    assert.deepEqual(filterEvents(events, { to: "2026-12-10" }).map((e) => e.id), ["1"]);
+  });
+  test("sem filtros devolve tudo", () => {
+    assert.equal(filterEvents(events, {}).length, 3);
+  });
 });

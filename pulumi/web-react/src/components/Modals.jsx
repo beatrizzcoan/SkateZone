@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { formatRating } from "../utils/normalize";
 
 export default function Modals({
   activeModal,
@@ -342,6 +343,9 @@ export default function Modals({
                 </h2>
                 <p style={{ fontSize: "13px", color: "var(--muted)", margin: 0, display: "flex", alignItems: "center", gap: "4px" }}>
                   📍 {selectedTrack.address || selectedTrack.endereco}
+                </p>
+                <p className={`card-rating${selectedTrack.ratingsCount ? "" : " card-rating--empty"}`} style={{ marginTop: "6px" }}>
+                  {formatRating(selectedTrack)}
                 </p>
               </div>
               
