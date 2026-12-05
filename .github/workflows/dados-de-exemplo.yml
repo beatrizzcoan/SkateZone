@@ -1,0 +1,60 @@
+name: dados-de-exemplo
+
+on:
+  workflow_dispatch:
+    inputs:
+      email:
+        description: "E-mail da conta Google que será dona das pistas e eventos (precisa ter entrado no site antes)"
+        required: true
+        type: string
+      simular:
+        description: "Só mostrar o que seria gravado, sem gravar"
+        required: false
+        type: boolean
+        default: false
+
+jobs:
+  dados:
+    name: Gravar dados de exemplo
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Instala o boto3
+        run: pip install boto3
+
+      - name: Credenciais da AWS
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: sa-east-1
+
+      - name: Instala o Pulumi (só para ler os nomes das tabelas)
+        uses: pulumi/actions@v6
+
+      - name: Lê os nomes das tabelas de produção
+        id: tabelas
+        working-directory: pulumi
+        env:
+          PULUMI_ACCESS_TOKEN: ${{ secrets.PULUMI_ACCESS_TOKEN }}
+        run: |
+          echo "pistas=$(pulumi stack output tracks_table_name --stack beatrizzcoan-org/prod)" >> "$GITHUB_OUTPUT"
+          echo "eventos=$(pulumi stack output events_table_name --stack beatrizzcoan-org/prod)" >> "$GITHUB_OUTPUT"
+          echo "usuarios=$(pulumi stack output users_table_name --stack beatrizzcoan-org/prod)" >> "$GITHUB_OUTPUT"
+
+      - name: Grava os dados de exemplo
+        env:
+          EMAIL: ${{ inputs.email }}
+          SIMULAR: ${{ inputs.simular && '--simular' || '' }}
+        run: |
+          python aws-sam/seed_producao.py --sim $SIMULAR \
+            --dono-email "$EMAIL" \
+            --tabela-pistas "${{ steps.tabelas.outputs.pistas }}" \
+            --tabela-eventos "${{ steps.tabelas.outputs.eventos }}" \
+            --tabela-usuarios "${{ steps.tabelas.outputs.usuarios }}"

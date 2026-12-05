@@ -154,6 +154,20 @@ git clean -f web-react/dist
 cd ..
 ```
 
+### Dados de exemplo em produção
+
+O banco de produção começa vazio. O script `aws-sam/seed_producao.py` grava 3 pistas e 2 eventos de exemplo, em nome da sua conta, para que você possa editá-los e excluí-los no site.
+
+1. Entre no site uma vez com a conta Google que será dona dos itens.
+2. No terminal, com as credenciais da AWS definidas (como na seção acima):
+
+    ```powershell
+    pip install boto3
+    python aws-sam/seed_producao.py --dono-email seu-email@gmail.com
+    ```
+
+O script encontra as tabelas sozinho, mostra o que vai gravar e pede confirmação. Ele pode rodar de novo sem duplicar nada. Se a conta da AWS tiver os stacks `dev` e `prod`, ele pede os nomes das tabelas de produção, que aparecem nos Outputs do deploy (`--tabela-pistas`, `--tabela-eventos`, `--tabela-usuarios`). Para testar sem gravar, use `--simular`; para o DynamoDB Local, use `--local`.
+
 ## Problemas comuns
 
 | Sintoma | Causa | Solução |

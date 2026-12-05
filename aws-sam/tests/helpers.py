@@ -58,6 +58,7 @@ def _ensure_aws_libs():
     botocore_stub = types.ModuleType("botocore")
     exceptions_stub = types.ModuleType("botocore.exceptions")
     exceptions_stub.ClientError = ClientError
+    exceptions_stub.NoCredentialsError = type("NoCredentialsError", (Exception,), {})
     botocore_stub.exceptions = exceptions_stub
     sys.modules.update({
         "boto3": boto3_stub,
