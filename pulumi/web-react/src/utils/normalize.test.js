@@ -1,7 +1,7 @@
 import { test, describe } from "node:test";
 import assert from "node:assert/strict";
 import {
-  escapeHtml, filterEvents, formatDistance, formatRating, normalizeEvent, normalizeTrack,
+  distanceKm, distancesFrom, filterTracks, escapeHtml, filterEvents, formatDistance, formatRating, normalizeEvent, normalizeTrack,
   sortByDistance, sortRatings, toActivity,
 } from "./normalize.js";
 
@@ -144,5 +144,48 @@ describe("RNF06, RF07 e RF24", () => {
     assert.equal(toActivity({ action: "login" }).type, "Login");
     assert.equal(toActivity({ action: "account_created" }).type, "Conta Criada");
     assert.equal(toActivity({ action: "track_moderated" }).type, "Pista Moderada");
+  });
+});
+
+describe("eventos perto de mim e filtro de pistas", () => {
+  test("distância de Haversine em km", () => {
+    const beiraMar = { lat: -27.5956, lng: -48.6191 };
+    const trindade = { lat: -27.5852, lng: -48.5173 };
+    const km = distanceKm(beiraMar, trindade);
+    assert.ok(km > 9.9 && km < 10.3, String(km));
+    assert.equal(distanceKm(beiraMar, beiraMar), 0);
+    assert.equal(distanceKm(beiraMar, { lat: null, lng: null }), null);
+  });
+
+  test("distancesFrom ignora itens sem coordenadas", () => {
+    const d = distancesFrom({ lat: -27.5956, lng: -48.6191 }, [
+      { id: "a", lat: -27.5956, lng: -48.6191 }, { id: "b", lat: null, lng: null },
+    ]);
+    assert.deepEqual(d, { a: 0 });
+  });
+
+  const tracks = [
+    normalizeTrack({ id: "1", name: "Pista Beira-Mar", address: "São José", type: "Park", structures: ["Bowl"], ratings: [{ rating: 5 }] }),
+    normalizeTrack({ id: "2", name: "Trindade", address: "Florianópolis", type: "Street", structures: ["Corrimão"], ratings: [{ rating: 3 }] }),
+    normalizeTrack({ id: "3", name: "Pico da escadaria", address: "Centro, Florianópolis", type: "Spot" }),
+  ];
+
+  test("filtra por texto, tipo e estrutura", () => {
+    assert.deepEqual(filterTracks(tracks, { text: "florianopolis" }).map((t) => t.id), ["2", "3"]);
+    assert.deepEqual(filterTracks(tracks, { type: "Spot" }).map((t) => t.id), ["3"]);
+    assert.deepEqual(filterTracks(tracks, { structure: "Bowl" }).map((t) => t.id), ["1"]);
+  });
+
+  test("avaliação mínima deixa de fora as pistas sem nota", () => {
+    assert.deepEqual(filterTracks(tracks, { minRating: 4 }).map((t) => t.id), ["1"]);
+    assert.deepEqual(filterTracks(tracks, { minRating: 3 }).map((t) => t.id), ["1", "2"]);
+    assert.equal(filterTracks(tracks, {}).length, 3);
+  });
+
+  test("rótulos dos tipos de pista", async () => {
+    const { trackTypeLabel } = await import("./options.js");
+    assert.equal(trackTypeLabel("Street/Park"), "Street + Park");
+    assert.equal(trackTypeLabel("Spot"), "Spot (pico de rua)");
+    assert.equal(trackTypeLabel("Flow Park"), "Flow Park");
   });
 });

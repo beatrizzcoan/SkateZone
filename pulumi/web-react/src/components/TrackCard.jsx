@@ -1,3 +1,4 @@
+import { trackTypeLabel } from "../utils/options";
 import { formatDistance, formatRating } from "../utils/normalize";
 
 export default function TrackCard({ track, distanceKm, canModify, onSelectDetails, onOpenEdit, onDelete }) {
@@ -31,7 +32,7 @@ export default function TrackCard({ track, distanceKm, canModify, onSelectDetail
 
       <div className="card-body">
         <div className="card-badges">
-          <span className="badge badge-type">{track.type || track.tipo || "Street"}</span>
+          <span className="badge badge-type">{trackTypeLabel(track.type || track.tipo)}</span>
           {distanceKm != null && <span className="badge badge-distance">{formatDistance(distanceKm)}</span>}
         </div>
         <h3>{track.name || track.nome}</h3>

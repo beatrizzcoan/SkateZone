@@ -50,6 +50,28 @@ export function formatDistance(km) {
   return `${n.toFixed(1).replace(".", ",")} km`;
 }
 
+/** Distância em km entre dois pontos {lat, lng} (fórmula de Haversine, a mesma da API). */
+export function distanceKm(a, b) {
+  const nums = [a?.lat, a?.lng, b?.lat, b?.lng].map(Number);
+  if (nums.some((n) => !Number.isFinite(n)) || a?.lat == null || b?.lat == null) return null;
+  const [lat1, lng1, lat2, lng2] = nums;
+  const rad = (deg) => (deg * Math.PI) / 180;
+  const h =
+    Math.sin(rad(lat2 - lat1) / 2) ** 2 +
+    Math.cos(rad(lat1)) * Math.cos(rad(lat2)) * Math.sin(rad(lng2 - lng1) / 2) ** 2;
+  return 2 * 6371 * Math.asin(Math.sqrt(h));
+}
+
+/** Distância de cada item (com lat/lng) até a posição do usuário, por id. */
+export function distancesFrom(position, items = []) {
+  const result = {};
+  for (const item of items) {
+    const km = distanceKm(position, item);
+    if (km != null) result[item.id] = Math.round(km * 100) / 100;
+  }
+  return result;
+}
+
 /** Ordena pistas pela distância conhecida; as sem distância ficam no fim, na ordem original. */
 export function sortByDistance(tracks, distances = {}) {
   const has = (t) => Number.isFinite(distances[t.id]);
@@ -154,4 +176,20 @@ export function escapeHtml(value) {
     .replace(/>/g, "&gt;")
     .replace(/"/g, "&quot;")
     .replace(/'/g, "&#39;");
+}
+
+/**
+ * Filtro de pistas: texto (nome ou endereço, sem acento), tipo, uma estrutura
+ * e avaliação mínima (pistas sem avaliação ficam de fora quando há mínimo).
+ */
+export function filterTracks(tracks, { text = "", type = "", structure = "", minRating = 0 } = {}) {
+  const wanted = fold(text);
+  const min = Number(minRating) || 0;
+  return tracks.filter((t) => {
+    if (wanted && !fold(`${t.name} ${t.address}`).includes(wanted)) return false;
+    if (type && t.type !== type) return false;
+    if (structure && !(t.structures || []).includes(structure)) return false;
+    if (min > 0 && !(t.average != null && t.average >= min)) return false;
+    return true;
+  });
 }

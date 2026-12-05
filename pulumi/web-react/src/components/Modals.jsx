@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { formatRating } from "../utils/normalize";
-import { EVENT_TYPES, TRACK_STRUCTURES } from "../utils/options";
+import { EVENT_TYPES, TRACK_STRUCTURES, TRACK_TYPES, trackTypeLabel } from "../utils/options";
 
 function StructurePicker({ value, onChange }) {
   const toggle = (item) =>
@@ -271,10 +271,9 @@ export default function Modals({
               
               <label>Tipo / Modalidade *</label>
               <select value={trackFormType} onChange={(e) => setTrackFormType(e.target.value)}>
-                <option value="Street">Street</option>
-                <option value="Park">Park / Bowl</option>
-                <option value="Mini Ramp">Mini Ramp</option>
-                <option value="Plaza">Plaza</option>
+                {TRACK_TYPES.map((t) => (
+                  <option key={t.value} value={t.value}>{t.label}</option>
+                ))}
               </select>
 
               <label>Estrutura disponível</label>
@@ -380,10 +379,9 @@ export default function Modals({
               <input type="text" value={trackFormName} onChange={(e) => setTrackFormName(e.target.value)} required />
               <label>Tipo / Modalidade *</label>
               <select value={trackFormType} onChange={(e) => setTrackFormType(e.target.value)}>
-                <option value="Street">Street</option>
-                <option value="Park">Park / Bowl</option>
-                <option value="Mini Ramp">Mini Ramp</option>
-                <option value="Plaza">Plaza</option>
+                {TRACK_TYPES.map((t) => (
+                  <option key={t.value} value={t.value}>{t.label}</option>
+                ))}
               </select>
 
               <label>Estrutura disponível</label>
@@ -407,7 +405,7 @@ export default function Modals({
             <div className="modal-header-flex" style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: "16px" }}>
               <div>
                 <span style={{ fontSize: "11px", fontWeight: "700", textTransform: "uppercase", background: "var(--paper)", color: "var(--ink)", padding: "3px 8px", borderRadius: "4px", letterSpacing: "0.5px" }}>
-                  {selectedTrack.type || selectedTrack.tipo || "Street"}
+                  {trackTypeLabel(selectedTrack.type || selectedTrack.tipo)}
                 </span>
                 <h2 style={{ fontSize: "20px", fontWeight: "700", marginTop: "8px", marginBottom: "4px", color: "var(--paper)" }}>
                   {selectedTrack.name || selectedTrack.nome}

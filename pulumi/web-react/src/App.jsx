@@ -9,10 +9,11 @@ import markerShadow from "leaflet/dist/images/marker-shadow.png";
 
 import { DEFAULT_LAT, DEFAULT_LNG, isValidTrack, isValidEvent } from "./utils/validators";
 import {
-  escapeHtml, filterEvents, formatRating, normalizeEvent, normalizeTrack, sortByDistance, sortRatings, toActivity,
+  distancesFrom, escapeHtml, filterEvents, filterTracks, formatRating, normalizeEvent, normalizeTrack, sortByDistance,
+  sortRatings, toActivity,
 } from "./utils/normalize";
 import { prepareImage } from "./utils/image";
-import { EVENT_TYPES } from "./utils/options";
+import { EVENT_TYPES, TRACK_STRUCTURES, TRACK_TYPES, trackTypeLabel } from "./utils/options";
 import { confirmAction, notify } from "./utils/notify";
 import { api, clearLegacyLocalData, enc, onUnauthorized, session } from "./api";
 
@@ -58,16 +59,30 @@ export default function App() {
   const [tracks, setTracks] = useState([]);
   const [events, setEvents] = useState([]);
 
-  // RF18: distâncias (km) por id de pista, vindas de GET /tracks/nearby
-  const [nearby, setNearby] = useState({ loading: false, distances: null, error: "" });
-  // RF13: filtros da agenda
+  // RF18: "perto de mim". Pistas: distâncias vindas de GET /tracks/nearby.
+  // Eventos: distância calculada no navegador a partir da posição do usuário.
+  const [nearby, setNearby] = useState({ distances: null });
+  const [eventsNearby, setEventsNearby] = useState(false);
+  const [userPos, setUserPos] = useState(null);
+  const [locating, setLocating] = useState(""); // "tracks" | "events" | ""
+  // RF13: filtros da agenda; filtros das pistas
   const [eventFilters, setEventFilters] = useState({ place: "", from: "", to: "", type: "" });
+  const EMPTY_TRACK_FILTERS = { text: "", type: "", structure: "", minRating: "" };
+  const [trackFilters, setTrackFilters] = useState(EMPTY_TRACK_FILTERS);
+  const hasTrackFilters = Object.values(trackFilters).some(Boolean);
 
-  const visibleTracks = useMemo(
-    () => (nearby.distances ? sortByDistance(tracks, nearby.distances) : tracks),
-    [tracks, nearby.distances]
+  const visibleTracks = useMemo(() => {
+    const filtered = filterTracks(tracks, trackFilters);
+    return nearby.distances ? sortByDistance(filtered, nearby.distances) : filtered;
+  }, [tracks, trackFilters, nearby.distances]);
+  const eventDistances = useMemo(
+    () => (eventsNearby && userPos ? distancesFrom(userPos, events) : null),
+    [eventsNearby, userPos, events]
   );
-  const visibleEvents = useMemo(() => filterEvents(events, eventFilters), [events, eventFilters]);
+  const visibleEvents = useMemo(() => {
+    const filtered = filterEvents(events, eventFilters);
+    return eventDistances ? sortByDistance(filtered, eventDistances) : filtered;
+  }, [events, eventFilters, eventDistances]);
   const hasEventFilters = Boolean(eventFilters.place || eventFilters.from || eventFilters.to || eventFilters.type);
 
   const [statusMsg, setStatusMsg] = useState("");
@@ -448,14 +463,14 @@ export default function App() {
     layer.clearLayers();
 
     if (activeTab === "tracks") {
-      tracks.forEach((track) => {
+      visibleTracks.forEach((track) => {
         const marker = L.marker([track.lat, track.lng], { icon: trackPin }).addTo(layer);
         marker.bindPopup(
           buildPopup({
             kind: "Pista",
             kindClass: "",
             title: track.name || "Pista SkateZone",
-            line: `${track.type || "Street"} · ${formatRating(track)}`,
+            line: `${trackTypeLabel(track.type)} · ${formatRating(track)}`,
             small: track.address,
             buttonText: "Ver Detalhes e Avaliar",
             onClick: () => popupHandlersRef.current.selectTrack(track),
@@ -478,57 +493,94 @@ export default function App() {
         );
       });
     }
-  }, [activeTab, tracks, visibleEvents]);
+  }, [activeTab, visibleTracks, visibleEvents]);
 
-  // ---------------------------------------------------------------- pistas próximas (RF18)
-  const clearNearby = () => {
-    setNearby({ loading: false, distances: null, error: "" });
-    if (userMarkerRef.current && mapRef.current) {
-      mapRef.current.removeLayer(userMarkerRef.current);
-      userMarkerRef.current = null;
+  // ---------------------------------------------------------------- perto de mim (RF18)
+  /** Pede a posição ao navegador (reaproveita a última por 1 minuto). */
+  const locateUser = () =>
+    new Promise((resolve, reject) => {
+      if (userPos && Date.now() - userPos.at < 60000) {
+        resolve(userPos);
+        return;
+      }
+      if (!navigator.geolocation) {
+        reject(new Error("Seu navegador não informa a localização."));
+        return;
+      }
+      navigator.geolocation.getCurrentPosition(
+        ({ coords }) => {
+          const pos = { lat: coords.latitude, lng: coords.longitude, at: Date.now() };
+          setUserPos(pos);
+          resolve(pos);
+        },
+        (err) =>
+          reject(
+            new Error(
+              err.code === err.PERMISSION_DENIED
+                ? "Permita o acesso à localização no navegador para ver o que está perto de você."
+                : "Não foi possível obter a sua localização. Tente de novo."
+            )
+          ),
+        { enableHighAccuracy: true, timeout: 15000, maximumAge: 60000 }
+      );
+    });
+
+  const showUserOnMap = (pos) => {
+    const map = mapRef.current;
+    if (!map) return;
+    if (userMarkerRef.current) map.removeLayer(userMarkerRef.current);
+    userMarkerRef.current = L.circleMarker([pos.lat, pos.lng], {
+      radius: 9, color: "#fbfaf7", weight: 3, fillColor: "#ad1927", fillOpacity: 1,
+    })
+      .addTo(map)
+      .bindPopup("Você está aqui");
+    map.setView([pos.lat, pos.lng], 13);
+  };
+
+  const removeUserMarker = () => {
+    if (userMarkerRef.current && mapRef.current) mapRef.current.removeLayer(userMarkerRef.current);
+    userMarkerRef.current = null;
+  };
+
+  const handleFindNearby = async () => {
+    setLocating("tracks");
+    try {
+      const pos = await locateUser();
+      const data = await api.get(`/tracks/nearby?lat=${pos.lat}&lng=${pos.lng}`);
+      const distances = {};
+      (data?.nearbyTracks || []).forEach((t) => {
+        if (t?.id != null && Number.isFinite(Number(t.distanceKm))) distances[t.id] = Number(t.distanceKm);
+      });
+      setNearby({ distances });
+      showUserOnMap(pos);
+    } catch (err) {
+      notify.warning(err.message, { title: "Localização" });
+    } finally {
+      setLocating("");
     }
   };
 
-  const handleFindNearby = () => {
-    if (!navigator.geolocation) {
-      setNearby({ loading: false, distances: null, error: "Seu navegador não informa a localização." });
-      return;
-    }
-    setNearby((prev) => ({ ...prev, loading: true, error: "" }));
-    navigator.geolocation.getCurrentPosition(
-      async ({ coords }) => {
-        const { latitude, longitude } = coords;
-        try {
-          const data = await api.get(`/tracks/nearby?lat=${latitude}&lng=${longitude}`);
-          const distances = {};
-          (data?.nearbyTracks || []).forEach((t) => {
-            if (t?.id != null && Number.isFinite(Number(t.distanceKm))) distances[t.id] = Number(t.distanceKm);
-          });
-          setNearby({ loading: false, distances, error: "" });
+  const clearNearby = () => {
+    setNearby({ distances: null });
+    if (!eventsNearby) removeUserMarker();
+  };
 
-          const map = mapRef.current;
-          if (map) {
-            if (userMarkerRef.current) map.removeLayer(userMarkerRef.current);
-            userMarkerRef.current = L.circleMarker([latitude, longitude], {
-              radius: 9, color: "#fbfaf7", weight: 3, fillColor: "#ad1927", fillOpacity: 1,
-            })
-              .addTo(map)
-              .bindPopup("Você está aqui");
-            map.setView([latitude, longitude], 13);
-          }
-        } catch (err) {
-          setNearby({ loading: false, distances: null, error: err.message });
-        }
-      },
-      (err) => {
-        const message =
-          err.code === err.PERMISSION_DENIED
-            ? "Permita o acesso à localização no navegador para ver as pistas próximas."
-            : "Não foi possível obter a sua localização. Tente de novo.";
-        setNearby({ loading: false, distances: null, error: message });
-      },
-      { enableHighAccuracy: true, timeout: 15000, maximumAge: 60000 }
-    );
+  const handleFindEventsNearby = async () => {
+    setLocating("events");
+    try {
+      const pos = await locateUser();
+      setEventsNearby(true);
+      showUserOnMap(pos);
+    } catch (err) {
+      notify.warning(err.message, { title: "Localização" });
+    } finally {
+      setLocating("");
+    }
+  };
+
+  const clearEventsNearby = () => {
+    setEventsNearby(false);
+    if (!nearby.distances) removeUserMarker();
   };
 
   // ---------------------------------------------------------------- perfil e histórico
@@ -951,17 +1003,71 @@ export default function App() {
                     Limpar proximidade
                   </button>
                 ) : (
-                  <button type="button" className="btn btn-red" onClick={handleFindNearby} disabled={nearby.loading}>
-                    {nearby.loading ? "Localizando..." : "📍 Pistas perto de mim"}
+                  <button type="button" className="btn btn-red" onClick={handleFindNearby} disabled={locating === "tracks"}>
+                    {locating === "tracks" ? "Localizando..." : "📍 Pistas perto de mim"}
                   </button>
                 )}
-                <span className="count-tag">{tracks.length} locais no mapa</span>
+                <span className="count-tag">
+                  {hasTrackFilters ? `${visibleTracks.length} de ${tracks.length} pistas` : `${tracks.length} locais no mapa`}
+                </span>
               </div>
             </div>
 
-            {nearby.error && <p className="status-error">{nearby.error}</p>}
+            <form className="filters-bar" onSubmit={(e) => e.preventDefault()} aria-label="Filtrar pistas">
+              <label className="filter-field filter-place">
+                <span>Nome ou endereço</span>
+                <input
+                  type="search"
+                  value={trackFilters.text}
+                  onChange={(e) => setTrackFilters((f) => ({ ...f, text: e.target.value }))}
+                  placeholder="Ex.: Trindade"
+                />
+              </label>
+              <label className="filter-field">
+                <span>Tipo</span>
+                <select value={trackFilters.type} onChange={(e) => setTrackFilters((f) => ({ ...f, type: e.target.value }))}>
+                  <option value="">Todos</option>
+                  {TRACK_TYPES.map((t) => (
+                    <option key={t.value} value={t.value}>{t.label}</option>
+                  ))}
+                </select>
+              </label>
+              <label className="filter-field">
+                <span>Estrutura</span>
+                <select
+                  value={trackFilters.structure}
+                  onChange={(e) => setTrackFilters((f) => ({ ...f, structure: e.target.value }))}
+                >
+                  <option value="">Qualquer</option>
+                  {TRACK_STRUCTURES.map((item) => (
+                    <option key={item} value={item}>{item}</option>
+                  ))}
+                </select>
+              </label>
+              <label className="filter-field">
+                <span>Avaliação</span>
+                <select
+                  value={trackFilters.minRating}
+                  onChange={(e) => setTrackFilters((f) => ({ ...f, minRating: e.target.value }))}
+                >
+                  <option value="">Todas</option>
+                  <option value="3">★ 3 ou mais</option>
+                  <option value="4">★ 4 ou mais</option>
+                  <option value="5">★ 5</option>
+                </select>
+              </label>
+              {hasTrackFilters && (
+                <button type="button" className="btn btn-ghost" onClick={() => setTrackFilters(EMPTY_TRACK_FILTERS)}>
+                  Limpar filtros
+                </button>
+              )}
+            </form>
+
             {nearby.distances && (
               <p className="filters-note">Ordenadas da mais próxima para a mais distante da sua localização.</p>
+            )}
+            {hasTrackFilters && visibleTracks.length === 0 && (
+              <p className="filters-note">Nenhuma pista encontrada com esses filtros.</p>
             )}
 
             <div className="cards-grid">
@@ -982,9 +1088,20 @@ export default function App() {
           <section className="section-container">
             <div className="section-header">
               <h2>Eventos e campeonatos</h2>
-              <span className="count-tag">
-                {hasEventFilters ? `${visibleEvents.length} de ${events.length} eventos` : `${events.length} eventos no mapa`}
-              </span>
+              <div className="section-tools">
+                {eventsNearby ? (
+                  <button type="button" className="btn btn-ghost" onClick={clearEventsNearby}>
+                    Limpar proximidade
+                  </button>
+                ) : (
+                  <button type="button" className="btn btn-red" onClick={handleFindEventsNearby} disabled={locating === "events"}>
+                    {locating === "events" ? "Localizando..." : "📍 Eventos perto de mim"}
+                  </button>
+                )}
+                <span className="count-tag">
+                  {hasEventFilters ? `${visibleEvents.length} de ${events.length} eventos` : `${events.length} eventos no mapa`}
+                </span>
+              </div>
             </div>
 
             <form className="filters-bar" onSubmit={(e) => e.preventDefault()} aria-label="Filtrar eventos">
@@ -1033,6 +1150,9 @@ export default function App() {
               )}
             </form>
 
+            {eventsNearby && (
+              <p className="filters-note">Ordenados do mais próximo para o mais distante da sua localização.</p>
+            )}
             {hasEventFilters && visibleEvents.length === 0 && (
               <p className="filters-note">Nenhum evento encontrado com esses filtros.</p>
             )}
@@ -1042,6 +1162,7 @@ export default function App() {
                 <EventCard
                   key={ev.id}
                   event={ev}
+                  distanceKm={eventDistances?.[ev.id]}
                   userId={getUserId()}
                   canModify={canModifyItem(ev)}
                   onInterest={handleEventInterest}
@@ -1056,6 +1177,7 @@ export default function App() {
 
       <footer className="sz-footer">
         <div className="sz-footer-inner">
+          <img className="sz-footer-logo" src="/logo.png" alt="SkateZone" />
           <div className="sz-footer-brand">
             <strong>SkateZone</strong>
             <p>Pistas, eventos e a comunidade do skate da Grande Florianópolis.</p>

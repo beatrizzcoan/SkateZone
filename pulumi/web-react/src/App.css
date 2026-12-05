@@ -410,3 +410,13 @@ button { font-family: inherit; }
   .sz-footer { padding: 24px 16px 18px; }
   .sz-footer-contact { text-align: left; }
 }
+
+/* ---------- Logo no rodapé, filtros de pistas ---------- */
+.sz-footer-inner { align-items: center; }
+.sz-footer-logo { height: 72px; width: auto; display: block; flex: 0 0 auto; }
+.sz-footer-brand { flex: 1 1 280px; }
+.card--event .card-badges { margin-bottom: 6px; }
+.card--event .card-badges .badge-type { margin-bottom: 0; }
+@media (max-width: 720px) {
+  .sz-footer-logo { height: 58px; }
+}

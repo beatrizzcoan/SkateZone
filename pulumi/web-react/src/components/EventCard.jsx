@@ -1,6 +1,8 @@
+import { formatDistance } from "../utils/normalize";
+
 const MONTHS = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
 
-export default function EventCard({ event, userId, canModify, onInterest, onOpenEdit, onDelete }) {
+export default function EventCard({ event, distanceKm, userId, canModify, onInterest, onOpenEdit, onDelete }) {
   const evId = event.id || event.event_id;
   const interestedList = event.interested_users || [];
   // RNF06: visitantes recebem só a contagem; a lista vem apenas para quem está logado
@@ -29,7 +31,10 @@ export default function EventCard({ event, userId, canModify, onInterest, onOpen
             )}
           </div>
           <div className="event-info">
-            <span className="badge badge-type">{event.type || "Outro"}</span>
+            <div className="card-badges">
+              <span className="badge badge-type">{event.type || "Outro"}</span>
+              {distanceKm != null && <span className="badge badge-distance">{formatDistance(distanceKm)}</span>}
+            </div>
             <h3>{event.name || event.titulo}</h3>
             <p className="card-meta">{event.location || event.local}</p>
             {event.organizer && <p className="card-meta">Organização: {event.organizer}</p>}
