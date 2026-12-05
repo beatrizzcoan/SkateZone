@@ -298,7 +298,9 @@ delete_track_rating_fn = create_route_function(
 # 2. Eventos (Events)
 get_events_fn = create_route_function(
     "skatezone-get-events", "GET", "/events", "../aws-sam/get_events",
-    {"TABLE_NAME": events_table.name, "USERS_TABLE": users_table.name}, auth=False,
+    # JWT_SECRET: rota pública, mas quem manda um token válido vê os interessados (RNF06)
+    {"TABLE_NAME": events_table.name, "USERS_TABLE": users_table.name, "JWT_SECRET": config.require_secret("jwtSecret")},
+    auth=False,
 )
 post_event_fn = create_route_function(
     "skatezone-post-event", "POST", "/events", "../aws-sam/post_event", events_env
@@ -323,6 +325,7 @@ login_fn = create_route_function(
         "TABLE_NAME": users_table.name,
         "GOOGLE_CLIENT_ID": google_client_id,
         "JWT_SECRET": config.require_secret("jwtSecret"),
+        "ACTIVITY_TABLE": activity_table.name,
     },
     auth=False,
 )
@@ -331,7 +334,13 @@ get_profile_fn = create_route_function(
 )
 post_profile_fn = create_route_function(
     "skatezone-post-profile", "POST", "/profile", "../aws-sam/post_profile",
-    {"TABLE_NAME": users_table.name, "ACTIVITY_TABLE": activity_table.name},
+    {
+        "TABLE_NAME": users_table.name,
+        "ACTIVITY_TABLE": activity_table.name,
+        "PHOTOS_BUCKET": photos_bucket.id,  # foto de perfil (RF24)
+        "JWT_SECRET": config.require_secret("jwtSecret"),  # devolve token com o nome novo
+    },
+    memory_size=256,
 )
 get_user_history_fn = create_route_function(
     "skatezone-get-user-history", "GET", "/users/history", "../aws-sam/get_user_history",
@@ -348,7 +357,7 @@ get_admin_moderation_fn = create_route_function(
     "skatezone-get-admin-moderation", "GET", "/admin/moderation", "../aws-sam/get_admin_moderation", {"TABLE_NAME": tracks_table.name}
 )
 post_admin_moderation_fn = create_route_function(
-    "skatezone-post-admin-moderation", "POST", "/admin/moderation", "../aws-sam/post_admin_moderation", {"TABLE_NAME": tracks_table.name}
+    "skatezone-post-admin-moderation", "POST", "/admin/moderation", "../aws-sam/post_admin_moderation", tracks_env
 )
 send_notifications_fn = aws.lambda_.Function(
     "skatezone-send-notifications",
