@@ -45,7 +45,11 @@ export default function Header({
 
         {user ? (
           <div className="sz-user">
-            {user.picture && <img src={user.picture} alt="" />}
+            {user.picture ? (
+              <img src={user.picture} alt="" />
+            ) : (
+              <span className="sz-user-initial" aria-hidden="true">{(user.name || "?").trim().charAt(0).toUpperCase()}</span>
+            )}
             <div className="sz-user-info">
               <span className="sz-user-name">{user.name}</span>
               <span className="sz-user-role">{user.role === "admin" ? "Administrador" : "Skatista"}</span>

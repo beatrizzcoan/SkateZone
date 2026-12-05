@@ -321,3 +321,22 @@ button { font-family: inherit; }
   color: var(--paper); border-radius: 5px; font-size: 14px; font-family: var(--body);
 }
 .filter-field select:focus { outline: none; border-color: var(--paper); }
+
+/* ---------- Foto de perfil (RF24) ---------- */
+.profile-photo { display: flex; align-items: center; gap: 14px; }
+.profile-photo img, .profile-photo-empty {
+  width: 72px; height: 72px; border-radius: 50%; object-fit: cover; flex: 0 0 72px;
+  border: 2px solid var(--paper); background: var(--panel-2);
+}
+.profile-photo-empty, .sz-user-initial {
+  display: inline-flex; align-items: center; justify-content: center;
+  font-family: var(--display); color: var(--paper);
+}
+.profile-photo-empty { font-size: 28px; }
+.profile-photo-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.profile-photo-upload { position: relative; overflow: hidden; cursor: pointer; font-size: 13px !important; color: var(--paper) !important; }
+.profile-photo-upload input { position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; }
+.sz-user-initial {
+  width: 32px; height: 32px; border-radius: 50%; border: 2px solid var(--paper);
+  background: var(--red); font-size: 14px;
+}

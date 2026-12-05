@@ -80,6 +80,9 @@ export default function App() {
   // Formulários
   const [editCity, setEditCity] = useState("");
   const [editStance, setEditStance] = useState("goofy");
+  const [editName, setEditName] = useState("");
+  // undefined = foto mantida; "" = remover; data URI = foto nova
+  const [editPicture, setEditPicture] = useState(undefined);
   const [trackFormName, setTrackFormName] = useState("");
   const [trackFormType, setTrackFormType] = useState("Street");
   const [trackFormAddress, setTrackFormAddress] = useState("");
@@ -175,7 +178,8 @@ export default function App() {
   }, []);
 
   const loadEvents = useCallback(async () => {
-    const data = await api.get("/events");
+    // Com sessão, a API devolve também quem tem interesse (RNF06)
+    const data = await api.get("/events", { auth: "optional" });
     const list = (data?.events || []).map(normalizeEvent).filter(isValidEvent);
     setEvents(list);
     return list;
@@ -191,10 +195,14 @@ export default function App() {
   };
 
   useEffect(() => {
-    Promise.all([loadTracks(), loadEvents()]).catch((err) =>
-      setStatusMsg(`Não foi possível carregar pistas e eventos: ${err.message}`)
-    );
-  }, [loadTracks, loadEvents]);
+    loadTracks().catch((err) => setStatusMsg(`Não foi possível carregar as pistas: ${err.message}`));
+  }, [loadTracks]);
+
+  // Recarrega a agenda ao entrar ou sair: logado, ela traz quem tem interesse em cada evento
+  const userKey = user?.id || user?.user_id || "";
+  useEffect(() => {
+    loadEvents().catch((err) => setStatusMsg(`Não foi possível carregar os eventos: ${err.message}`));
+  }, [loadEvents, userKey]);
 
   // ---------------------------------------------------------------- imagens
   const pickImage = (setter) => async (e) => {
@@ -477,21 +485,45 @@ export default function App() {
 
   // ---------------------------------------------------------------- perfil e histórico
   const handleOpenProfile = () => {
+    setEditName(user?.name || "");
+    setEditPicture(undefined);
     setEditCity(user?.city || "");
     setEditStance(user?.stance || "goofy");
     setActiveModal("profile");
   };
 
+  const handleProfilePicture = async (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    try {
+      setEditPicture(await prepareImage(file, { maxSize: 400, quality: 0.85 }));
+    } catch (err) {
+      alert(err.message);
+    }
+  };
+
   const handleSaveProfile = async () => {
     if (!user) return;
+    if (!editName.trim()) {
+      alert("⚠️ O nome não pode ficar em branco.");
+      return;
+    }
     const ok = await runAction(async () => {
       const data = await api.post(
         "/profile",
-        { name: user.name || "Skatista", city: editCity.trim(), stance: editStance },
+        {
+          name: editName.trim(),
+          city: editCity.trim(),
+          stance: editStance,
+          ...(editPicture !== undefined ? { picture: editPicture } : {}),
+        },
         { auth: true }
       );
       const updatedUser = { ...user, ...(data.user || {}) };
-      session.saveUser(updatedUser);
+      // A API devolve um token novo com o nome atualizado (usado nas avaliações e eventos)
+      if (data.token) session.save(data.token, updatedUser);
+      else session.saveUser(updatedUser);
       setUser(updatedUser);
     });
     if (ok) {
@@ -787,6 +819,11 @@ export default function App() {
         user={user}
         isAdmin={isAdmin}
         editCity={editCity}
+        editName={editName}
+        setEditName={setEditName}
+        editPicture={editPicture}
+        setEditPicture={setEditPicture}
+        handleProfilePicture={handleProfilePicture}
         setEditCity={setEditCity}
         editStance={editStance}
         setEditStance={setEditStance}

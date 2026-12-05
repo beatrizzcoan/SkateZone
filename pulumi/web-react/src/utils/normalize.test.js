@@ -132,3 +132,17 @@ describe("RF11 e RF19 - novos campos", () => {
     for (const t of TRACK_STRUCTURES) assert.ok(lambdaTrack.includes(`"${t}"`), `estrutura ausente na Lambda: ${t}`);
   });
 });
+
+describe("RNF06, RF07 e RF24", () => {
+  test("visitante recebe só a contagem de interessados", () => {
+    const e = normalizeEvent({ id: "e", name: "Jam", interested_users: [], interested_count: 3 });
+    assert.deepEqual(e.interested_users, []);
+    assert.equal(e.interested_count, 3);
+    assert.equal(normalizeEvent({ id: "e", interested_users: ["a", "b"] }).interested_count, 2);
+  });
+  test("histórico traduz login, conta criada e moderação", () => {
+    assert.equal(toActivity({ action: "login" }).type, "Login");
+    assert.equal(toActivity({ action: "account_created" }).type, "Conta Criada");
+    assert.equal(toActivity({ action: "track_moderated" }).type, "Pista Moderada");
+  });
+});

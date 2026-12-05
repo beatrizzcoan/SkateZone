@@ -3,6 +3,10 @@ const MONTHS = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "
 export default function EventCard({ event, userId, canModify, onInterest, onOpenEdit, onDelete }) {
   const evId = event.id || event.event_id;
   const interestedList = event.interested_users || [];
+  // RNF06: visitantes recebem só a contagem; a lista vem apenas para quem está logado
+  const interestedCount = Number.isFinite(Number(event.interested_count))
+    ? Number(event.interested_count)
+    : interestedList.length;
   const isUserInterested = Boolean(userId && interestedList.some((u) => u.id === userId));
 
   const rawDate = event.date || event.data || "";
@@ -48,9 +52,9 @@ export default function EventCard({ event, userId, canModify, onInterest, onOpen
             </div>
           )}
           <span>
-            {interestedList.length === 0
+            {interestedCount === 0
               ? "Seja o primeiro a marcar"
-              : `${interestedList.length} ${interestedList.length === 1 ? "interessado" : "interessados"}`}
+              : `${interestedCount} ${interestedCount === 1 ? "interessado" : "interessados"}`}
           </span>
         </div>
       </div>

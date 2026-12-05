@@ -101,12 +101,17 @@ export function onUnauthorized(handler) {
 /**
  * Faz a requisição e devolve o JSON. Lança ApiError com a mensagem da API em caso de erro.
  * auth=true exige sessão e envia o cabeçalho Authorization.
+ * auth="optional" envia o cabeçalho só se houver sessão válida e não derruba a sessão em caso de erro
+ * (usado em rotas públicas que mostram mais dados para quem está logado, como GET /events).
  */
 export async function apiFetch(path, { method = "GET", body, auth = false, signal } = {}) {
   const headers = { Accept: "application/json" };
   if (body !== undefined) headers["Content-Type"] = "application/json";
 
-  if (auth) {
+  if (auth === "optional") {
+    const token = session.getToken();
+    if (!isTokenExpired(token)) headers.Authorization = `Bearer ${token}`;
+  } else if (auth) {
     const token = session.getToken();
     if (isTokenExpired(token)) {
       unauthorizedHandler?.();
@@ -137,12 +142,12 @@ export async function apiFetch(path, { method = "GET", body, auth = false, signa
   }
 
   if (!response.ok) {
-    if (response.status === 401 && auth) {
+    if (response.status === 401 && auth === true) {
       unauthorizedHandler?.();
       throw new ApiError(401, "Sua sessão expirou. Entre novamente com o Google.", data);
     }
     // O HTTP API responde {"message":"Forbidden"} quando o authorizer recusa o token.
-    if (response.status === 403 && auth && data?.message === "Forbidden") {
+    if (response.status === 403 && auth === true && data?.message === "Forbidden") {
       unauthorizedHandler?.();
       throw new ApiError(401, "Sua sessão não é mais válida. Entre novamente com o Google.", data);
     }

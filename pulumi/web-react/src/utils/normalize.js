@@ -103,6 +103,8 @@ export function normalizeEvent(e) {
     type: e.type || "Outro",
     organizer: e.organizer || "",
     interested_users: interested,
+    // RNF06: visitantes recebem só a contagem (lista vazia)
+    interested_count: Number.isFinite(Number(e.interested_count)) ? Number(e.interested_count) : interested.length,
   };
 }
 
@@ -125,6 +127,9 @@ const ACTIVITY_LABELS = {
   interest_added: { icon: "📅", type: "Presença Confirmada" },
   interest_removed: { icon: "↩️", type: "Interesse Removido" },
   profile_updated: { icon: "👤", type: "Perfil Atualizado" },
+  login: { icon: "🔑", type: "Login" },
+  account_created: { icon: "🎉", type: "Conta Criada" },
+  track_moderated: { icon: "🛡️", type: "Pista Moderada" },
 };
 
 /** Item de GET /users/history -> linha do modal "Meu histórico". */

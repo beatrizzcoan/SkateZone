@@ -40,6 +40,11 @@ export default function Modals({
   user,
   isAdmin = false,
   editCity,
+  editName = "",
+  setEditName,
+  editPicture,
+  setEditPicture,
+  handleProfilePicture,
   setEditCity,
   editStance,
   setEditStance,
@@ -172,8 +177,26 @@ export default function Modals({
           <div className="modal-card">
             <h2>Gerenciar Perfil</h2>
             <div className="form-group">
+              <label>Foto</label>
+              <div className="profile-photo">
+                {(editPicture ?? user?.picture) ? (
+                  <img src={editPicture ?? user?.picture} alt="Sua foto de perfil" />
+                ) : (
+                  <span className="profile-photo-empty" aria-hidden="true">{(editName || user?.name || "?").trim().charAt(0).toUpperCase()}</span>
+                )}
+                <div className="profile-photo-actions">
+                  <label className="btn btn-ghost profile-photo-upload">
+                    Trocar foto
+                    <input type="file" accept="image/jpeg,image/png,image/webp" onChange={handleProfilePicture} />
+                  </label>
+                  {(editPicture ?? user?.picture) && (
+                    <button type="button" className="btn btn-danger" onClick={() => setEditPicture("")}>Remover</button>
+                  )}
+                </div>
+              </div>
+
               <label>Nome</label>
-              <input type="text" value={user?.name || ""} disabled className="input-disabled" />
+              <input type="text" value={editName} onChange={(e) => setEditName(e.target.value)} maxLength={80} placeholder="Como você quer aparecer" />
               <label>Cidade / Estado</label>
               <input type="text" value={editCity} onChange={(e) => setEditCity(e.target.value)} placeholder="Ex.: São José - SC" />
               <label>Base (Stance)</label>

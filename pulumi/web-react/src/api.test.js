@@ -106,3 +106,32 @@ test("clearLegacyLocalData remove só os dados antigos", () => {
   clearLegacyLocalData();
   assert.deepEqual([...localStorage.map.keys()].sort(), ["outra_coisa", "skatezone_token"]);
 });
+
+describe("auth opcional (RNF06)", () => {
+  test("envia o token quando há sessão válida", async () => {
+    const token = jwt(future());
+    session.save(token, { id: "u1" });
+    mockFetch(200, { events: [] });
+    await apiFetch("/events", { auth: "optional" });
+    assert.equal(calls[0].init.headers.Authorization, `Bearer ${token}`);
+  });
+
+  test("sem sessão chama a rota sem cabeçalho e sem derrubar nada", async () => {
+    let avisado = false;
+    onUnauthorized(() => { avisado = true; });
+    mockFetch(200, { events: [] });
+    await apiFetch("/events", { auth: "optional" });
+    assert.equal(calls[0].init.headers.Authorization, undefined);
+    assert.equal(avisado, false);
+  });
+
+  test("erro 401 numa rota opcional não encerra a sessão", async () => {
+    session.save(jwt(future()), { id: "u1" });
+    let avisado = false;
+    onUnauthorized(() => { avisado = true; });
+    mockFetch(401, { message: "Unauthorized" });
+    await assert.rejects(apiFetch("/events", { auth: "optional" }), { status: 401 });
+    assert.equal(avisado, false);
+    assert.notEqual(session.getToken(), "");
+  });
+});
