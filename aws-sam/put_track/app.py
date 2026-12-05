@@ -71,6 +71,29 @@ def _coordinate(value, min_val: float, max_val: float):
     return coord
 
 
+# RF19: estruturas aceitas (mesma lista do front em src/utils/options.js)
+TRACK_STRUCTURES = (
+    "Corrimão", "Escada", "Caixote", "Banco", "Gap", "Funbox", "Mini ramp", "Half-pipe",
+    "Bowl", "Quarter", "Iluminação", "Cobertura", "Banheiro", "Bebedouro", "Estacionamento",
+)
+
+
+def _structures(value):
+    """Lista canônica e sem repetição, na ordem de TRACK_STRUCTURES; None se houver item inválido."""
+    if value is None or value == '':
+        return []
+    if not isinstance(value, list):
+        return None
+    by_key = {option.lower(): option for option in TRACK_STRUCTURES}
+    chosen = set()
+    for item in value:
+        option = by_key.get(str(item or '').strip().lower())
+        if option is None:
+            return None
+        chosen.add(option)
+    return [option for option in TRACK_STRUCTURES if option in chosen]
+
+
 def _auth_context(event) -> dict:
     """Contexto do Authorizer: REST API (SAM) usa requestContext.authorizer;
     HTTP API (Pulumi, payload 2.0) usa requestContext.authorizer.lambda."""
@@ -98,12 +121,18 @@ def lambda_handler(event, context):
         if not name:
             return _response(400, {"message": "O campo 'name' é obrigatório."})
 
-        update_parts = ["#n = :name", "#t = :type", "address = :address", "updated_at = :updated_at"]
+        structures = _structures(body.get('structures'))
+        if structures is None:
+            return _response(400, {"message": f"Estrutura inválida. Use itens de: {', '.join(TRACK_STRUCTURES)}."})
+
+        update_parts = ["#n = :name", "#t = :type", "address = :address", "structures = :structures",
+                        "updated_at = :updated_at"]
         names = {'#n': 'name', '#t': 'type'}
         values = {
             ':name': name,
             ':type': str(body.get('type') or 'Street').strip(),
             ':address': str(body.get('address') or '').strip(),
+            ':structures': structures,
             ':updated_at': int(time.time()),
         }
 

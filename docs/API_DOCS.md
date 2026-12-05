@@ -209,6 +209,7 @@ Lista os eventos da agenda, ordenados por data, com os interessados (nome e foto
 
 * `location` ou `city` (string): mantém eventos cujo local contém o texto (sem diferenciar maiúsculas).
 * `date` (string `YYYY-MM-DD`): mantém eventos dessa data exata.
+* `type` (string): mantém eventos desse tipo (sem diferenciar maiúsculas). Eventos antigos, sem tipo, contam como `Outro`.
 
 **Resposta (`200 OK`):**
 
@@ -222,6 +223,8 @@ Lista os eventos da agenda, ordenados por data, com os interessados (nome e foto
       "date": "2026-12-15",
       "location": "Pista Beira-Mar de São José",
       "track_id": "",
+      "type": "Campeonato",
+      "organizer": "Associação de Skate de São José",
       "lat": -27.5956,
       "lng": -48.6191,
       "created_by": "112233445566778899",
@@ -247,13 +250,21 @@ Cadastra um evento. O `id` é gerado no servidor e o criador vem do token.
   "date": "2026-12-20",
   "location": "Pista Beira-Mar de São José",
   "description": "Best trick no corrimão, todas as categorias.",
+  "type": "Best Trick",
+  "organizer": "Loja Skate SJ",
   "track_id": "",
   "lat": -27.5956,
   "lng": -48.6191
 }
 ```
 
-Só `name` é obrigatório (`title` também é aceito). `lat` e `lng` são opcionais.
+| Campo | Obrigatório | Regra |
+| --- | --- | --- |
+| `name` | Sim | Texto não vazio (`title` também é aceito) |
+| `type` | Não | Um de `Campeonato`, `Best Trick`, `Sessão / Jam`, `Aula / Workshop`, `Exibição`, `Outro` (sem diferenciar maiúsculas); vazio vira `Outro`; outro valor → `400` |
+| `organizer` | Não | Texto de até 120 caracteres; vazio usa o nome do usuário logado |
+| `date`, `location`, `description`, `track_id` | Não | Texto |
+| `lat`, `lng` | Não | Números |
 
 **Resposta (`201 Created`):** o evento criado.
 
@@ -265,6 +276,8 @@ Só `name` é obrigatório (`title` também é aceito). `lat` e `lng` são opcio
   "date": "2026-12-20",
   "location": "Pista Beira-Mar de São José",
   "track_id": "",
+  "type": "Best Trick",
+  "organizer": "Loja Skate SJ",
   "lat": -27.5956,
   "lng": -48.6191,
   "created_by": "112233445566778899",
@@ -280,7 +293,7 @@ Edita um evento. Só o criador ou um admin. Os campos de texto enviados **substi
 * **Função Lambda:** `UpdateEventFunction`
 * **Tabela DynamoDB:** `events`
 
-**Corpo da Requisição:** os mesmos campos de `POST /events` (`name` obrigatório).
+**Corpo da Requisição:** os mesmos campos de `POST /events` (`name` obrigatório). Aqui o `organizer` vazio fica vazio, e o `type` vazio vira `Outro`.
 
 **Resposta (`200 OK`):**
 
@@ -339,6 +352,7 @@ Lista todas as pistas, com fotos e avaliações.
       "address": "Av. Beira-Mar, São José - SC",
       "lat": -27.5956,
       "lng": -48.6191,
+      "structures": ["Corrimão", "Bowl", "Iluminação"],
       "created_by": "112233445566778899",
       "created_at": 1764790000,
       "photos": [ { "id": "a1b2...", "url": "/photos/tracks/3c9e.../a1b2....jpg", "user_id": "112233445566778899", "created_at": 1764790100 } ],
@@ -383,6 +397,7 @@ Cadastra uma pista. O `id` é gerado no servidor e o criador vem do token. A fot
   "name": "Skatepark Beira-Mar",
   "type": "Park",
   "address": "Av. Beira-Mar, São José - SC",
+  "structures": ["Corrimão", "Bowl", "Iluminação"],
   "lat": -27.5956,
   "lng": -48.6191
 }
@@ -395,6 +410,7 @@ Cadastra uma pista. O `id` é gerado no servidor e o criador vem do token. A fot
 | `address` | Não | `Grande Florianópolis` |
 | `lat` | Não | `-27.5956`; entre -90 e 90 |
 | `lng` | Não | `-48.6191`; entre -180 e 180 |
+| `structures` | Não | Lista com itens de: `Corrimão`, `Escada`, `Caixote`, `Banco`, `Gap`, `Funbox`, `Mini ramp`, `Half-pipe`, `Bowl`, `Quarter`, `Iluminação`, `Cobertura`, `Banheiro`, `Bebedouro`, `Estacionamento`. Repetidos são removidos; item fora da lista → `400`. Padrão `[]` |
 
 **Resposta (`201 Created`):**
 
@@ -402,7 +418,7 @@ Cadastra uma pista. O `id` é gerado no servidor e o criador vem do token. A fot
 { "message": "Pista cadastrada com sucesso!", "track": { "id": "3c9e...", "name": "Skatepark Beira-Mar", "...": "..." } }
 ```
 
-**Erros:** `400` nome ausente ou coordenada inválida.
+**Erros:** `400` nome ausente, coordenada inválida ou estrutura fora da lista.
 
 #### `GET /tracks/{id}`
 
@@ -423,8 +439,10 @@ Edita nome, tipo, endereço e (opcionalmente) as coordenadas. Só o criador ou u
 **Corpo da Requisição:**
 
 ```json
-{ "name": "Skatepark Beira-Mar", "type": "Park", "address": "Av. Beira-Mar, São José", "lat": -27.59, "lng": -48.61 }
+{ "name": "Skatepark Beira-Mar", "type": "Park", "address": "Av. Beira-Mar, São José", "structures": ["Bowl"], "lat": -27.59, "lng": -48.61 }
 ```
+
+O `structures` enviado substitui a lista atual (ausente vira `[]`), então envie a lista completa.
 
 **Resposta (`200 OK`):** `{"message": "Pista atualizada com sucesso.", "track": { ... }}`
 

@@ -72,6 +72,22 @@ def _log_activity(user_id, action, title, details=''):
         print(f"Falha ao registrar atividade '{action}': {e}")
 
 
+# RF11: tipos/modalidades aceitos (mesma lista do front em src/utils/options.js)
+EVENT_TYPES = ("Campeonato", "Best Trick", "Sessão / Jam", "Aula / Workshop", "Exibição", "Outro")
+MAX_ORGANIZER = 120
+
+
+def _event_type(value):
+    """Devolve o tipo canônico (sem diferenciar maiúsculas), 'Outro' se vazio, ou None se inválido."""
+    text = str(value or '').strip()
+    if not text:
+        return 'Outro'
+    for option in EVENT_TYPES:
+        if option.lower() == text.lower():
+            return option
+    return None
+
+
 def _auth_context(event) -> dict:
     """Contexto do Authorizer: REST API (SAM) usa requestContext.authorizer;
     HTTP API (Pulumi, payload 2.0) usa requestContext.authorizer.lambda."""
@@ -101,6 +117,10 @@ def lambda_handler(event, context):
         if not name:
             return _response(400, {"message": "O campo 'name' é obrigatório."})
 
+        event_type = _event_type(body.get('type'))
+        if event_type is None:
+            return _response(400, {"message": f"Tipo de evento inválido. Use um de: {', '.join(EVENT_TYPES)}."})
+
         # Monta a expressão de atualização de forma dinâmica e segura
         update_parts = [
             "#n = :name",
@@ -108,12 +128,15 @@ def lambda_handler(event, context):
             "#dt = :date",
             "#loc = :location",
             "track_id = :track_id",
+            "#tp = :type",
+            "organizer = :organizer",
             "updated_at = :updated_at"
         ]
         expr_names = {
             '#n': 'name',
             '#dt': 'date',
-            '#loc': 'location'
+            '#loc': 'location',
+            '#tp': 'type'
         }
         expr_values = {
             ':name': name,
@@ -121,6 +144,8 @@ def lambda_handler(event, context):
             ':date': str(body.get('date') or '').strip(),
             ':location': str(body.get('location') or '').strip(),
             ':track_id': str(body.get('track_id') or '').strip(),
+            ':type': event_type,
+            ':organizer': str(body.get('organizer') or '').strip()[:MAX_ORGANIZER],
             ':updated_at': int(time.time())
         }
 

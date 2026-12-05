@@ -82,6 +82,8 @@ def _to_event(item):
         "date": item.get("date") or item.get("data"),
         "description": item.get("description") or item.get("descricao", ""),
         "track_id": item.get("track_id", ""),
+        "type": item.get("type") or "Outro",
+        "organizer": item.get("organizer", ""),
         "created_by": item.get("created_by", ""),
         "interested_users": _interested_ids(item.get("interested_users")),
     }
@@ -109,12 +111,15 @@ def lambda_handler(event, context):
         params = event.get("queryStringParameters") or {}
         location_filter = params.get("location") or params.get("city")
         date_filter = params.get("date")
+        type_filter = params.get("type")
 
         events = _load_events()
         if location_filter:
             events = [e for e in events if location_filter.lower() in str(e.get("location", "")).lower()]
         if date_filter:
             events = [e for e in events if str(e.get("date", "")).lower() == date_filter.lower()]
+        if type_filter:
+            events = [e for e in events if str(e.get("type", "")).lower() == type_filter.strip().lower()]
 
         # Troca os ids dos interessados por {id, name, picture} para o front montar os avatares
         profiles = _load_profiles({uid for e in events for uid in e.get("interested_users", [])})

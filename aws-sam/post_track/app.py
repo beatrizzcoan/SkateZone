@@ -71,6 +71,29 @@ def _log_activity(user_id, action, title, details=''):
         print(f"Falha ao registrar atividade '{action}': {e}")
 
 
+# RF19: estruturas aceitas (mesma lista do front em src/utils/options.js)
+TRACK_STRUCTURES = (
+    "Corrimão", "Escada", "Caixote", "Banco", "Gap", "Funbox", "Mini ramp", "Half-pipe",
+    "Bowl", "Quarter", "Iluminação", "Cobertura", "Banheiro", "Bebedouro", "Estacionamento",
+)
+
+
+def _structures(value):
+    """Lista canônica e sem repetição, na ordem de TRACK_STRUCTURES; None se houver item inválido."""
+    if value is None or value == '':
+        return []
+    if not isinstance(value, list):
+        return None
+    by_key = {option.lower(): option for option in TRACK_STRUCTURES}
+    chosen = set()
+    for item in value:
+        option = by_key.get(str(item or '').strip().lower())
+        if option is None:
+            return None
+        chosen.add(option)
+    return [option for option in TRACK_STRUCTURES if option in chosen]
+
+
 def _auth_context(event) -> dict:
     """Contexto do Authorizer: REST API (SAM) usa requestContext.authorizer;
     HTTP API (Pulumi, payload 2.0) usa requestContext.authorizer.lambda."""
@@ -103,6 +126,10 @@ def lambda_handler(event, context):
         if lat is None or lng is None:
             return _response(400, {"message": "Coordenadas 'lat' ou 'lng' inválidas."})
 
+        structures = _structures(body.get('structures'))
+        if structures is None:
+            return _response(400, {"message": f"Estrutura inválida. Use itens de: {', '.join(TRACK_STRUCTURES)}."})
+
         track_id = str(uuid.uuid4())
         item = {
             'id': track_id,
@@ -111,6 +138,7 @@ def lambda_handler(event, context):
             'address': str(body.get('address') or 'Grande Florianópolis').strip(),
             'lat': lat,
             'lng': lng,
+            'structures': structures,
             'created_by': user_id,
             'created_at': int(time.time())
         }
