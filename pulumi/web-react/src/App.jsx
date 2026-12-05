@@ -33,6 +33,9 @@ const makePin = (cls) =>
 const trackPin = makePin("");
 const eventPin = makePin("sz-pin--event");
 
+// Modais de cadastro que usam o ponto marcado no mapa
+const CREATE_MODALS = new Set(["new_track", "new_event"]);
+
 delete L.Icon.Default.prototype._getIconUrl;
 L.Icon.Default.mergeOptions({
   iconUrl: markerIcon,
@@ -72,6 +75,9 @@ export default function App() {
   const [geocodingLoading, setGeocodingLoading] = useState(false);
 
   const [activeModal, setActiveModal] = useState(null);
+  // Os eventos do Leaflet leem o modal aberto por ref (o handler do mapa é criado uma vez só)
+  const activeModalRef = useRef(null);
+  activeModalRef.current = activeModal;
   const [selectedTrack, setSelectedTrack] = useState(null);
   const [selectedEvent, setSelectedEvent] = useState(null);
   const [userHistory, setUserHistory] = useState({ activities: [], loading: false });
@@ -329,7 +335,7 @@ export default function App() {
           const newLat = parseFloat(foundLat);
           const newLng = parseFloat(foundLng);
           mapRef.current.setView([newLat, newLng], 14);
-          if (tempMarkerRef.current) mapRef.current.removeLayer(tempMarkerRef.current);
+          clearTempMarker();
           const tempMarker = L.marker([newLat, newLng], { icon: trackPin, opacity: 0.9 }).addTo(mapRef.current);
           tempMarker
             .bindPopup(`Local encontrado: <strong>${escapeHtml(data[0].display_name.split(",")[0])}</strong>`)
@@ -345,11 +351,26 @@ export default function App() {
   };
 
   const clearTempMarker = () => {
-    if (tempMarkerRef.current && mapRef.current) {
-      mapRef.current.removeLayer(tempMarkerRef.current);
-      tempMarkerRef.current = null;
-    }
+    const marker = tempMarkerRef.current;
+    tempMarkerRef.current = null; // antes de remover: o popupclose do marcador não deve reagir
+    if (marker && mapRef.current) mapRef.current.removeLayer(marker);
   };
+
+  // Ponto escolhido e não usado: some do mapa e as coordenadas voltam ao padrão
+  const discardTempMarker = () => {
+    if (!tempMarkerRef.current) return;
+    clearTempMarker();
+    setLat(String(DEFAULT_LAT));
+    setLng(String(DEFAULT_LNG));
+  };
+
+  // Fechou "Nova pista" / "Novo evento" sem cadastrar: descarta o ponto marcado
+  const previousModalRef = useRef(null);
+  useEffect(() => {
+    const previous = previousModalRef.current;
+    previousModalRef.current = activeModal;
+    if (CREATE_MODALS.has(previous) && !CREATE_MODALS.has(activeModal)) discardTempMarker();
+  }, [activeModal]);
 
   const buildPopup = ({ kind, kindClass, title, line, small, buttonText, onClick }) => {
     const container = document.createElement("div");
@@ -389,12 +410,27 @@ export default function App() {
     const layer = L.layerGroup().addTo(map);
 
     map.on("click", (e) => {
+      // Troca o ponto anterior (zera a ref antes, para o popupclose dele não reagir)
+      const previous = tempMarkerRef.current;
+      tempMarkerRef.current = null;
+      if (previous) map.removeLayer(previous);
+
       setLat(e.latlng.lat.toFixed(6));
       setLng(e.latlng.lng.toFixed(6));
-      if (tempMarkerRef.current) map.removeLayer(tempMarkerRef.current);
       const tempMarker = L.marker([e.latlng.lat, e.latlng.lng], { icon: trackPin, opacity: 0.85 }).addTo(map);
-      tempMarker.bindPopup("Ponto selecionado. Clique em Nova pista ou Novo evento para cadastrar aqui.").openPopup();
+      tempMarker
+        .bindPopup("Ponto selecionado. Clique em Nova pista ou Novo evento para cadastrar aqui. Feche este aviso para descartar o ponto.")
+        .openPopup();
       tempMarkerRef.current = tempMarker;
+
+      // Fechou o aviso sem abrir o cadastro: o ponto some
+      tempMarker.on("popupclose", () => {
+        if (tempMarkerRef.current !== tempMarker || CREATE_MODALS.has(activeModalRef.current)) return;
+        tempMarkerRef.current = null;
+        map.removeLayer(tempMarker);
+        setLat(String(DEFAULT_LAT));
+        setLng(String(DEFAULT_LNG));
+      });
     });
 
     mapRef.current = map;
@@ -1017,6 +1053,21 @@ export default function App() {
           </section>
         )}
       </main>
+
+      <footer className="sz-footer">
+        <div className="sz-footer-inner">
+          <div className="sz-footer-brand">
+            <strong>SkateZone</strong>
+            <p>Pistas, eventos e a comunidade do skate da Grande Florianópolis.</p>
+            <p>Criado por Beatriz Coan e Letícia Furlan.</p>
+          </div>
+          <div className="sz-footer-contact">
+            <span>Contato</span>
+            <a href="mailto:skatezoneclub@gmail.com">skatezoneclub@gmail.com</a>
+          </div>
+        </div>
+        <p className="sz-footer-legal">© {new Date().getFullYear()} SkateZone. Todos os direitos reservados.</p>
+      </footer>
     </div>
   );
 }

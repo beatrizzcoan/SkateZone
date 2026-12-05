@@ -388,3 +388,25 @@ button { font-family: inherit; }
 @media (prefers-reduced-motion: reduce) {
   .sz-toast { animation: none; }
 }
+
+/* ---------- Rodapé ---------- */
+.skatezone-content { flex: 1 0 auto; }
+.sz-footer { border-top: 3px solid var(--red); background: var(--ink); padding: 28px 28px 20px; }
+.sz-footer-inner {
+  max-width: 1240px; margin: 0 auto; display: flex; justify-content: space-between;
+  align-items: flex-start; gap: 24px; flex-wrap: wrap;
+}
+.sz-footer-brand strong { font-family: var(--display); font-weight: 400; font-size: 22px; letter-spacing: .5px; }
+.sz-footer-brand p { font-size: 13px; color: var(--muted); margin-top: 6px; }
+.sz-footer-contact { display: flex; flex-direction: column; gap: 6px; text-align: right; }
+.sz-footer-contact span { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 1px; color: var(--muted); }
+.sz-footer-contact a { color: var(--paper); font-weight: 700; text-decoration: none; border-bottom: 2px solid var(--red); padding-bottom: 2px; }
+.sz-footer-contact a:hover { color: var(--red-text); }
+.sz-footer-legal {
+  max-width: 1240px; margin: 22px auto 0; padding-top: 14px; border-top: 1px solid var(--line);
+  font-size: 12px; color: var(--muted-2);
+}
+@media (max-width: 720px) {
+  .sz-footer { padding: 24px 16px 18px; }
+  .sz-footer-contact { text-align: left; }
+}
