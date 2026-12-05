@@ -13,12 +13,14 @@ import {
 } from "./utils/normalize";
 import { prepareImage } from "./utils/image";
 import { EVENT_TYPES } from "./utils/options";
+import { confirmAction, notify } from "./utils/notify";
 import { api, clearLegacyLocalData, enc, onUnauthorized, session } from "./api";
 
 import Header from "./components/Header";
 import TrackCard from "./components/TrackCard";
 import EventCard from "./components/EventCard";
 import Modals from "./components/Modals";
+import Notifications from "./components/Notifications";
 
 const makePin = (cls) =>
   L.divIcon({
@@ -143,7 +145,7 @@ export default function App() {
       await fn();
       return true;
     } catch (err) {
-      alert(err.message || "Não foi possível concluir a operação.");
+      notify.error(err.message || "Não foi possível concluir a operação.");
       return false;
     } finally {
       setSaving(false);
@@ -152,7 +154,7 @@ export default function App() {
 
   const requireLogin = (message) => {
     if (user) return true;
-    alert(message);
+    notify.info(message, { title: "Faça login" });
     return false;
   };
 
@@ -212,7 +214,7 @@ export default function App() {
     try {
       setter(await prepareImage(file));
     } catch (err) {
-      alert(err.message);
+      notify.error(err.message);
     }
   };
   const handleImageUpload = pickImage(setTrackFormImage);
@@ -232,18 +234,23 @@ export default function App() {
     });
     if (ok) {
       setDetailImageUpload("");
-      alert("Foto enviada com sucesso!");
+      notify.success("Foto enviada com sucesso!");
     }
   };
 
   const handleDeleteTrackImage = async (imgObj) => {
     if (!selectedTrack || !imgObj?.id) return;
-    if (!window.confirm("Deseja realmente remover esta foto da pista?")) return;
+    const confirmed = await confirmAction({
+      title: "Remover foto?",
+      message: "A foto sai da galeria da pista e não pode ser recuperada.",
+      confirmText: "Remover",
+    });
+    if (!confirmed) return;
     const ok = await runAction(async () => {
       await api.del(`/tracks/${enc(selectedTrack.id)}/photos/${enc(imgObj.id)}`, { auth: true });
       await loadTrackDetails(selectedTrack.id);
     });
-    if (ok) alert("Foto removida!");
+    if (ok) notify.success("Foto removida!");
   };
 
   // ---------------------------------------------------------------- detalhes e avaliações
@@ -282,20 +289,25 @@ export default function App() {
     if (ok) {
       setRatingComment("");
       setRatingImage("");
-      alert("Avaliação registrada com sucesso!");
+      notify.success("Avaliação registrada com sucesso!");
     }
   };
 
   const handleDeleteRating = async (ratingItem) => {
     if (!selectedTrack) return;
-    if (!window.confirm("Deseja excluir esta avaliação?")) return;
+    const confirmed = await confirmAction({
+      title: "Excluir avaliação?",
+      message: "A nota e o comentário saem da pista e a média é recalculada.",
+      confirmText: "Excluir",
+    });
+    if (!confirmed) return;
     const isOther = ratingItem.user_id && ratingItem.user_id !== getUserId();
     const query = isOther && isAdmin ? `?user_id=${enc(ratingItem.user_id)}` : "";
     const ok = await runAction(async () => {
       await api.del(`/tracks/${enc(selectedTrack.id)}/ratings${query}`, { auth: true });
       await loadTrackDetails(selectedTrack.id);
     });
-    if (ok) alert("Avaliação removida!");
+    if (ok) notify.success("Avaliação removida!");
   };
 
   // ---------------------------------------------------------------- mapa
@@ -499,14 +511,14 @@ export default function App() {
     try {
       setEditPicture(await prepareImage(file, { maxSize: 400, quality: 0.85 }));
     } catch (err) {
-      alert(err.message);
+      notify.error(err.message);
     }
   };
 
   const handleSaveProfile = async () => {
     if (!user) return;
     if (!editName.trim()) {
-      alert("⚠️ O nome não pode ficar em branco.");
+      notify.warning("O nome não pode ficar em branco.", { title: "Campo obrigatório" });
       return;
     }
     const ok = await runAction(async () => {
@@ -527,7 +539,7 @@ export default function App() {
       setUser(updatedUser);
     });
     if (ok) {
-      alert("Perfil atualizado!");
+      notify.success("Perfil atualizado!");
       setActiveModal(null);
     }
   };
@@ -555,19 +567,19 @@ export default function App() {
 
   const validateEventForm = () => {
     if (!eventFormName.trim() || eventFormName.trim().length < 3) {
-      alert("⚠️ Preenchimento obrigatório: Digite um nome/título para o evento (mínimo 3 caracteres).");
+      notify.warning("Digite um nome/título para o evento (mínimo 3 caracteres).", { title: "Campo obrigatório" });
       return false;
     }
     if (!eventFormDate) {
-      alert("⚠️ Preenchimento obrigatório: Escolha uma data para o evento.");
+      notify.warning("Escolha uma data para o evento.", { title: "Campo obrigatório" });
       return false;
     }
     if (!eventFormLocation.trim()) {
-      alert("⚠️ Preenchimento obrigatório: Informe o local ou pista do evento.");
+      notify.warning("Informe o local ou pista do evento.", { title: "Campo obrigatório" });
       return false;
     }
     if (!eventFormDesc.trim()) {
-      alert("⚠️ Preenchimento obrigatório: Digite uma breve descrição do evento.");
+      notify.warning("Digite uma breve descrição do evento.", { title: "Campo obrigatório" });
       return false;
     }
     return true;
@@ -605,13 +617,13 @@ export default function App() {
       clearTempMarker();
       resetEventForm();
       setActiveModal(null);
-      alert("Novo evento cadastrado com sucesso!");
+      notify.success("Novo evento cadastrado com sucesso!");
     }
   };
 
   const handleOpenEditEvent = (ev) => {
     if (!canModifyItem(ev)) {
-      alert("Você só pode editar eventos criados por você.");
+      notify.error("Você só pode editar eventos criados por você.", { title: "Sem permissão" });
       return;
     }
     setSelectedEvent(ev);
@@ -627,7 +639,7 @@ export default function App() {
   const handleUpdateEvent = async () => {
     if (!validateEventForm()) return;
     if (!selectedEvent || !canModifyItem(selectedEvent)) {
-      alert("Permissão negada para editar o evento.");
+      notify.error("Você não pode editar este evento.", { title: "Sem permissão" });
       return;
     }
     const ok = await runAction(async () => {
@@ -650,32 +662,37 @@ export default function App() {
     if (ok) {
       setActiveModal(null);
       setSelectedEvent(null);
-      alert("Evento atualizado com sucesso!");
+      notify.success("Evento atualizado com sucesso!");
     }
   };
 
   const handleDeleteEvent = async (ev) => {
     if (!canModifyItem(ev)) {
-      alert("Você só pode excluir eventos que você criou.");
+      notify.error("Você só pode excluir eventos que você criou.", { title: "Sem permissão" });
       return;
     }
     const eventName = ev.name || "Evento";
-    if (!window.confirm(`Tem certeza que deseja excluir o evento "${eventName}"?`)) return;
+    const confirmed = await confirmAction({
+      title: "Excluir evento?",
+      message: `"${eventName}" sai da agenda e os interessados deixam de receber lembretes.`,
+      confirmText: "Excluir evento",
+    });
+    if (!confirmed) return;
     const ok = await runAction(async () => {
       await api.del(`/events/${enc(ev.id)}`, { auth: true });
       await loadEvents();
     });
-    if (ok) alert(`Evento "${eventName}" excluído!`);
+    if (ok) notify.success(`Evento "${eventName}" excluído!`);
   };
 
   // ---------------------------------------------------------------- pistas
   const handleCreateTrack = async () => {
     if (!trackFormName.trim() || trackFormName.trim().length < 3) {
-      alert("⚠️ Preenchimento obrigatório: Digite um nome para a pista com pelo menos 3 caracteres.");
+      notify.warning("Digite um nome para a pista com pelo menos 3 caracteres.", { title: "Campo obrigatório" });
       return;
     }
     if (!trackFormAddress.trim()) {
-      alert("⚠️ Preenchimento obrigatório: Informe um endereço ou referência válida.");
+      notify.warning("Informe um endereço ou referência válida.", { title: "Campo obrigatório" });
       return;
     }
     if (!requireLogin("Você precisa estar conectado para cadastrar uma pista.")) return;
@@ -710,17 +727,14 @@ export default function App() {
       setTrackFormAddress("");
       setTrackFormImage("");
       setActiveModal(null);
-      alert(
-        photoFailed
-          ? `Pista cadastrada, mas a foto não foi enviada: ${photoFailed}`
-          : "Nova pista cadastrada com sucesso!"
-      );
+      if (photoFailed) notify.warning(`Pista cadastrada, mas a foto não foi enviada: ${photoFailed}`);
+      else notify.success("Nova pista cadastrada!");
     }
   };
 
   const handleOpenEditTrack = (track) => {
     if (!canModifyItem(track)) {
-      alert("Você só tem permissão para editar pistas criadas por você.");
+      notify.error("Você só pode editar pistas cadastradas por você.", { title: "Sem permissão" });
       return;
     }
     setSelectedTrack(track);
@@ -733,11 +747,11 @@ export default function App() {
 
   const handleUpdateTrack = async () => {
     if (!trackFormName.trim() || trackFormName.trim().length < 3) {
-      alert("⚠️ O nome da pista não pode ficar em branco.");
+      notify.warning("O nome da pista não pode ficar em branco.", { title: "Campo obrigatório" });
       return;
     }
     if (!selectedTrack || !canModifyItem(selectedTrack)) {
-      alert("Permissão negada para editar esta pista.");
+      notify.error("Você não pode editar esta pista.", { title: "Sem permissão" });
       return;
     }
     const ok = await runAction(async () => {
@@ -751,17 +765,22 @@ export default function App() {
     if (ok) {
       setActiveModal(null);
       setSelectedTrack(null);
-      alert("Pista atualizada com sucesso!");
+      notify.success("Pista atualizada com sucesso!");
     }
   };
 
   const handleDeleteTrack = async (track) => {
     if (!canModifyItem(track)) {
-      alert("Você só pode excluir pistas cadastradas pela sua conta.");
+      notify.error("Você só pode excluir pistas cadastradas por você.", { title: "Sem permissão" });
       return;
     }
     const trackName = track.name || "Pista";
-    if (!window.confirm(`Tem certeza que deseja excluir a pista "${trackName}"?`)) return;
+    const confirmed = await confirmAction({
+      title: "Excluir pista?",
+      message: `"${trackName}" sai do mapa junto com as fotos e avaliações.`,
+      confirmText: "Excluir pista",
+    });
+    if (!confirmed) return;
     const ok = await runAction(async () => {
       await api.del(`/tracks/${enc(track.id)}`, { auth: true });
       await loadTracks();
@@ -771,16 +790,17 @@ export default function App() {
         setActiveModal(null);
         setSelectedTrack(null);
       }
-      alert(`Pista "${trackName}" excluída com sucesso!`);
+      notify.success(`Pista "${trackName}" excluída com sucesso!`);
     }
   };
 
   const handleOpenCreateModal = () => {
     if (!user) {
-      alert(
+      notify.info(
         activeTab === "tracks"
-          ? "Faça login com a sua conta do Google para cadastrar uma nova pista."
-          : "Faça login com a sua conta do Google para criar um evento."
+          ? "Entre com a sua conta do Google, no canto superior direito, para cadastrar uma pista."
+          : "Entre com a sua conta do Google, no canto superior direito, para criar um evento.",
+        { title: "Faça login" }
       );
       return;
     }
@@ -798,6 +818,7 @@ export default function App() {
 
   return (
     <div className="skatezone-app">
+      <Notifications />
       <Header
         activeTab={activeTab}
         setActiveTab={setActiveTab}

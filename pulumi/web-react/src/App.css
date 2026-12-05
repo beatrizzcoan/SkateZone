@@ -340,3 +340,51 @@ button { font-family: inherit; }
   width: 32px; height: 32px; border-radius: 50%; border: 2px solid var(--paper);
   background: var(--red); font-size: 14px;
 }
+
+/* ---------- Avisos (toasts) e confirmação ---------- */
+.sz-toasts {
+  position: fixed; top: 104px; right: 20px; z-index: 100000;
+  display: flex; flex-direction: column; gap: 10px; width: min(380px, calc(100vw - 32px));
+  pointer-events: none;
+}
+.sz-toast {
+  pointer-events: auto;
+  display: flex; align-items: flex-start; gap: 12px;
+  background: var(--ink); color: var(--paper);
+  border: 2px solid var(--paper); border-left-width: 6px; border-radius: 8px;
+  box-shadow: 5px 5px 0 var(--red);
+  padding: 12px 12px 12px 14px;
+  animation: sz-toast-in .22s ease-out;
+}
+.sz-toast--success { border-left-color: var(--ok); }
+.sz-toast--info { border-left-color: var(--paper); }
+.sz-toast--warning { border-left-color: #f2b544; }
+.sz-toast--error { border-left-color: var(--red-hi); box-shadow: 5px 5px 0 var(--paper); }
+.sz-toast-icon {
+  flex: 0 0 24px; height: 24px; border-radius: 50%;
+  display: inline-flex; align-items: center; justify-content: center;
+  font-size: 13px; font-weight: 800; color: var(--ink); background: var(--paper);
+}
+.sz-toast--success .sz-toast-icon { background: var(--ok); }
+.sz-toast--warning .sz-toast-icon { background: #f2b544; }
+.sz-toast--error .sz-toast-icon { background: var(--red-hi); color: #fff; }
+.sz-toast-body { flex: 1; min-width: 0; }
+.sz-toast-body strong { display: block; font-size: 13px; font-weight: 800; letter-spacing: .2px; }
+.sz-toast-body p { font-size: 13px; color: var(--text-2); margin-top: 2px; line-height: 1.4; overflow-wrap: anywhere; }
+.sz-toast-close {
+  flex: 0 0 auto; background: none; border: 0; color: var(--muted); font-size: 20px; line-height: 1;
+  cursor: pointer; padding: 0 2px;
+}
+.sz-toast-close:hover { color: var(--paper); }
+@keyframes sz-toast-in { from { opacity: 0; transform: translateY(-8px); } to { opacity: 1; transform: none; } }
+
+.sz-confirm-overlay { z-index: 100001; }
+.sz-confirm { width: 400px; }
+.sz-confirm-message { font-size: 14px; color: var(--text-2); line-height: 1.5; }
+
+@media (max-width: 720px) {
+  .sz-toasts { top: auto; bottom: 16px; right: 16px; left: 16px; width: auto; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sz-toast { animation: none; }
+}
