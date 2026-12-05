@@ -4,6 +4,7 @@ import hmac
 import json
 import os
 import time
+import uuid
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -85,6 +86,31 @@ def verify_google_token(credential: str) -> dict | None:
     return user_info
 
 
+ACTIVITY_TABLE = os.environ.get('ACTIVITY_TABLE', '')
+
+
+def _log_activity(user_id, action, title, details=''):
+    """RF07: grava a operação no histórico do usuário (tabela de atividades).
+
+    É best-effort: se o log falhar, a operação principal continua valendo.
+    """
+    if not ACTIVITY_TABLE or not user_id:
+        return
+    try:
+        now = int(time.time())
+        resource = boto3.resource('dynamodb', endpoint_url=os.environ.get('DYNAMODB_ENDPOINT') or None)
+        resource.Table(ACTIVITY_TABLE).put_item(Item={
+            'user_id': str(user_id),
+            'sk': f"{now:011d}#{uuid.uuid4()}",
+            'action': action,
+            'title': str(title or '')[:200],
+            'details': str(details or '')[:500],
+            'created_at': now,
+        })
+    except Exception as e:
+        print(f"Falha ao registrar atividade '{action}': {e}")
+
+
 def lambda_handler(event, context):
     try:
         if not JWT_SECRET:
@@ -122,8 +148,10 @@ def lambda_handler(event, context):
             }
             table.put_item(Item=user_item)
             user_data = user_item
+            _log_activity(user_id, 'account_created', name or email, "Primeiro acesso com Google")
         else:
             user_data = existing_user
+            _log_activity(user_id, 'login', user_data.get('name') or email, "Entrada com Google")
 
         # Gera o token JWT próprio da aplicação com a role do usuário
         now = int(time.time())

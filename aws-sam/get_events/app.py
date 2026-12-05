@@ -1,8 +1,53 @@
+import base64
+import hashlib
+import hmac
 import json
 import os
+import time
 from decimal import Decimal
 
 import boto3
+
+
+JWT_SECRET = os.environ.get("JWT_SECRET", "")
+
+
+def _b64decode(text):
+    return base64.urlsafe_b64decode(text + "=" * (-len(text) % 4))
+
+
+def _verify_jwt(token):
+    """Mesma validação do authorizer (HS256 + exp). Devolve o payload ou None."""
+    try:
+        header_b64, payload_b64, signature_b64 = token.split(".")
+        expected = hmac.new(JWT_SECRET.encode(), f"{header_b64}.{payload_b64}".encode(), hashlib.sha256).digest()
+        if not hmac.compare_digest(expected, _b64decode(signature_b64)):
+            return None
+        payload = json.loads(_b64decode(payload_b64))
+        if payload.get("exp", 0) < int(time.time()) or not payload.get("sub"):
+            return None
+        return payload
+    except Exception:
+        return None
+
+
+def _viewer_id(event):
+    """RNF06: a rota é pública, mas quem manda um JWT válido vê os interessados.
+
+    Sem token (ou com token inválido) a resposta traz só a contagem.
+    """
+    context = (event.get("requestContext") or {}).get("authorizer") or {}
+    context = context.get("lambda") or context
+    if context.get("userId"):
+        return str(context["userId"])
+    if not JWT_SECRET:
+        return None
+    headers = {str(k).lower(): v for k, v in (event.get("headers") or {}).items()}
+    auth = str(headers.get("authorization") or "")
+    if not auth.startswith("Bearer "):
+        return None
+    payload = _verify_jwt(auth[7:].strip())
+    return str(payload["sub"]) if payload else None
 
 
 def _resource():
@@ -121,10 +166,18 @@ def lambda_handler(event, context):
         if type_filter:
             events = [e for e in events if str(e.get("type", "")).lower() == type_filter.strip().lower()]
 
-        # Troca os ids dos interessados por {id, name, picture} para o front montar os avatares
-        profiles = _load_profiles({uid for e in events for uid in e.get("interested_users", [])})
         for e in events:
-            e["interested_users"] = [profiles.get(uid, {"id": uid}) for uid in e.get("interested_users", [])]
+            e["interested_count"] = len(e.get("interested_users", []))
+
+        if _viewer_id(event):
+            # Logado: troca os ids por {id, name, picture} para o front montar os avatares
+            profiles = _load_profiles({uid for e in events for uid in e.get("interested_users", [])})
+            for e in events:
+                e["interested_users"] = [profiles.get(uid, {"id": uid}) for uid in e.get("interested_users", [])]
+        else:
+            # Visitante: só a contagem, sem expor quem são os interessados (RNF06 / LGPD)
+            for e in events:
+                e["interested_users"] = []
 
         events.sort(key=lambda e: str(e.get("date") or ""))
 

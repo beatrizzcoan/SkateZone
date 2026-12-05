@@ -1,3 +1,8 @@
+import json
+import hmac
+import hashlib
+import base64
+import time
 from unittest import mock
 import os
 from decimal import Decimal
@@ -103,6 +108,14 @@ class GetNearbyTracksTests(LambdaTestCase):
         self.assertEqual(mod.lambda_handler({}, None)["headers"]["Access-Control-Allow-Origin"], "*")
 
 
+def make_token(payload, secret):
+    enc = lambda b: base64.urlsafe_b64encode(b).rstrip(b"=").decode()
+    head = enc(json.dumps({"alg": "HS256", "typ": "JWT"}).encode())
+    body = enc(json.dumps(payload).encode())
+    sig = enc(hmac.new(secret.encode(), f"{head}.{body}".encode(), hashlib.sha256).digest())
+    return f"{head}.{body}.{sig}"
+
+
 class GetEventsTests(LambdaTestCase):
     ITEMS = [
         {"id": "e1", "name": "Campeonato", "location": "Beira-Mar de São José", "date": "2026-12-10"},
@@ -118,6 +131,28 @@ class GetEventsTests(LambdaTestCase):
 
     def call(self, **query):
         return parse(self.mod.lambda_handler({"queryStringParameters": query or None}, None))
+
+    def logged_in(self, secret="segredo-teste", **payload):
+        """Evento com um JWT válido no cabeçalho (a rota é pública, sem authorizer)."""
+        self.mod.JWT_SECRET = "segredo-teste"
+        claims = {"sub": "viewer", "exp": int(time.time()) + 3600, **payload}
+        return {"queryStringParameters": None, "headers": {"Authorization": f"Bearer {make_token(claims, secret)}"}}
+
+    def test_visitante_ve_so_a_contagem_de_interessados(self):
+        """RNF06: sem login, a rota não expõe quem tem interesse."""
+        self.tables["events"].scan.return_value = {"Items": [
+            {"id": "e9", "name": "Jam", "date": "2026-12-01", "interested_users": {"u2", "u3"}}]}
+        event = self.call()[1]["events"][0]
+        self.assertEqual((event["interested_users"], event["interested_count"]), ([], 2))
+
+    def test_token_invalido_ou_expirado_conta_como_visitante(self):
+        self.tables["events"].scan.return_value = {"Items": [
+            {"id": "e9", "name": "Jam", "date": "2026-12-01", "interested_users": ["u2"]}]}
+        for event in (self.logged_in(secret="outro-segredo"), self.logged_in(exp=int(time.time()) - 10),
+                      {"headers": {"authorization": "Bearer lixo"}}):
+            with self.subTest():
+                body = parse(self.mod.lambda_handler(event, None))[1]
+                self.assertEqual(body["events"][0]["interested_users"], [])
 
     def test_lista_todos_normalizando_campos_em_portugues(self):
         status, body = self.call()
@@ -157,10 +192,11 @@ class GetEventsTests(LambdaTestCase):
             {"id": "e9", "name": "Jam", "location": "SJ", "date": "2026-12-01", "created_by": "u1",
              "lat": Decimal("-27.5"), "lng": Decimal("-48.6"), "interested_users": {"u2", "u3"}},
         ]}
-        _, body = self.call()
+        body = parse(self.mod.lambda_handler(self.logged_in(), None))[1]
         event = body["events"][0]
         self.assertEqual((event["lat"], event["lng"], event["created_by"]), (-27.5, -48.6, "u1"))
         self.assertEqual(event["interested_users"], [{"id": "u2"}, {"id": "u3"}])
+        self.assertEqual(event["interested_count"], 2)
 
     def test_junta_nome_e_foto_dos_interessados(self):
         os.environ["USERS_TABLE"] = "users"
@@ -171,7 +207,7 @@ class GetEventsTests(LambdaTestCase):
         resource.Table.side_effect = lambda name: self.tables[name]
         resource.batch_get_item.return_value = {"Responses": {"users": [{"id": "u2", "name": "Ana", "picture": "p"}]}}
         with mock.patch("boto3.resource", return_value=resource):
-            _, body = self.call()
+            _, body = parse(self.mod.lambda_handler(self.logged_in(), None))
         self.assertEqual(body["events"][0]["interested_users"], [{"id": "u2", "name": "Ana", "picture": "p"}])
 
     def test_sem_TABLE_NAME_usa_evento_de_exemplo(self):
