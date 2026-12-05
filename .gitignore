@@ -41,4 +41,7 @@ logs/
 # Arquivos do Sistema Operacional
 .DS_Store
 Thumbs.db
-Desktop.iniaws-sam/env.json
+Desktop.ini
+
+# Build do front (gerado pelo pipeline/pulumi)
+pulumi/web-react/dist/
