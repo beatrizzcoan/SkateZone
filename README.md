@@ -4,7 +4,7 @@ Plataforma colaborativa para encontrar pistas de skate, acompanhar eventos e con
 
 **🔗 Acesse:** https://d17t9n8t16xwep.cloudfront.net
 
-![tela principal do site](pulumi\web-react\public\skatezone-gif.gif)
+![Demonstração do SkateZone](docs/img/skatezone-demo.gif)
 
 ## Sobre o projeto
 
