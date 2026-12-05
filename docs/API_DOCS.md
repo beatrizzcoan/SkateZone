@@ -25,7 +25,7 @@ O token é validado pelo Lambda Authorizer (`aws-sam/authorizer`), presente nos 
 
 As Lambdas leem os dois formatos. O contexto traz `userId`, `email`, `name` e `role` (`user` ou `admin`). O papel `admin` é verificado dentro das Lambdas de `/admin`. O usuário nunca é lido do corpo da requisição: ele sempre vem do token.
 
-Toda operação de escrita grava um registro na tabela `activities` (RF07), consultado por `GET /users/history`. Se esse registro falhar, a operação principal continua valendo.
+Toda operação de escrita, o login e a moderação gravam um registro na tabela `activities` (RF07), consultado por `GET /users/history`. Se esse registro falhar, a operação principal continua valendo.
 
 ### Códigos de Status HTTP
 
@@ -134,7 +134,7 @@ Retorna o perfil do usuário autenticado.
 
 #### `POST /profile`
 
-Atualiza o perfil do usuário autenticado. O usuário precisa já existir (é criado no primeiro login).
+Atualiza o perfil do usuário autenticado (RF24). O usuário precisa já existir (é criado no primeiro login).
 
 * **Função Lambda:** `UpdateProfileFunction`
 * **Tabela DynamoDB:** `users`
@@ -154,17 +154,23 @@ Atualiza o perfil do usuário autenticado. O usuário precisa já existir (é cr
 | `name` | Sim | Texto não vazio |
 | `city` | Não | Texto; ausente vira `""` |
 | `stance` | Não | `regular` ou `goofy` (padrão `goofy`) |
+| `picture` | Não | Ausente: mantém a foto. `""`: remove. Imagem `data:image/...;base64` (JPEG, PNG ou WEBP, até 2 MB): vai para o bucket de fotos e é servida em `/photos/users/...` (sem bucket, fica no item, até 150 KB). URL `http(s)` também é aceita |
+
+O `name` é limitado a 80 caracteres.
 
 **Resposta (`200 OK`):**
 
 ```json
 {
   "message": "Perfil atualizado com sucesso.",
-  "user": { "id": "112233445566778899", "name": "Bia Coan", "city": "São José - SC", "stance": "regular", "...": "..." }
+  "user": { "id": "112233445566778899", "name": "Bia Coan", "city": "São José - SC", "stance": "regular", "picture": "/photos/users/1122.../a1b2.jpg", "...": "..." },
+  "token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
 }
 ```
 
-**Erros:** `400` campo inválido; `404` usuário não existe.
+O `token` é um JWT novo, com o nome atualizado. O front passa a usá-lo no lugar do anterior, para o nome novo aparecer nas próximas avaliações e eventos.
+
+**Erros:** `400` campo ou foto inválida; `404` usuário não existe; `413` foto grande demais.
 
 #### `GET /users/history`
 
@@ -192,7 +198,7 @@ Retorna as últimas 100 operações do usuário (mais recentes primeiro) e os ev
 }
 ```
 
-Valores de `action`: `track_created`, `track_updated`, `track_deleted`, `photo_added`, `photo_deleted`, `rating_saved`, `rating_deleted`, `event_created`, `event_updated`, `event_deleted`, `interest_added`, `interest_removed`, `profile_updated`.
+Valores de `action`: `account_created`, `login`, `profile_updated`, `track_created`, `track_updated`, `track_deleted`, `track_moderated` (admin), `photo_added`, `photo_deleted`, `rating_saved`, `rating_deleted`, `event_created`, `event_updated`, `event_deleted`, `interest_added`, `interest_removed`.
 
 **Erros:** `404` usuário não encontrado.
 
@@ -200,7 +206,9 @@ Valores de `action`: `track_created`, `track_updated`, `track_deleted`, `photo_a
 
 #### `GET /events`
 
-Lista os eventos da agenda, ordenados por data, com os interessados (nome e foto).
+Lista os eventos da agenda, ordenados por data.
+
+A rota é pública. Para proteger os dados dos usuários (RNF06), quem tem interesse em cada evento só aparece para quem manda um token válido em `Authorization: Bearer <token>`. Sem token, ou com token inválido, `interested_users` vem vazio e só a contagem (`interested_count`) é informada.
 
 * **Função Lambda:** `GetEventsFunction`
 * **Tabelas DynamoDB:** `events`, `users`
@@ -228,7 +236,8 @@ Lista os eventos da agenda, ordenados por data, com os interessados (nome e foto
       "lat": -27.5956,
       "lng": -48.6191,
       "created_by": "112233445566778899",
-      "interested_users": [ { "id": "998877", "name": "Ana", "picture": "https://..." } ]
+      "interested_users": [ { "id": "998877", "name": "Ana", "picture": "https://..." } ],
+      "interested_count": 1
     }
   ],
   "count": 1

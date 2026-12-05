@@ -63,6 +63,8 @@ Resources:
       Policies:
         - DynamoDBCrudPolicy:
             TableName: users
+        - DynamoDBCrudPolicy:
+            TableName: activities
       Environment:
         Variables:
           TABLE_NAME: users
@@ -110,6 +112,7 @@ Resources:
             TableName: activities
       Environment:
         Variables:
+          JWT_SECRET: !Ref JwtSecret
           TABLE_NAME: users
       Events:
         PostProfile:
@@ -133,6 +136,7 @@ Resources:
             TableName: users
       Environment:
         Variables:
+          JWT_SECRET: !Ref JwtSecret
           TABLE_NAME: events
           USERS_TABLE: users
       Events:
@@ -544,6 +548,8 @@ Resources:
       Policies:
         - DynamoDBCrudPolicy:
             TableName: tracks
+        - DynamoDBCrudPolicy:
+            TableName: activities
       Environment:
         Variables:
           TABLE_NAME: tracks

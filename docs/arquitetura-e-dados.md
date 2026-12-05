@@ -162,8 +162,8 @@ Um item por usuário, criado no primeiro login.
 | --- | --- | --- | --- |
 | `id` | S | Partição | Identificador do Google (`sub` do ID Token) |
 | `email` | S | | E-mail verificado da conta Google |
-| `name` | S | | Nome exibido |
-| `picture` | S | | URL da foto da conta Google |
+| `name` | S | | Nome exibido, editável no perfil (até 80 caracteres) |
+| `picture` | S | | Foto de perfil: a da conta Google ou uma enviada pelo usuário (`/photos/users/...`, RF24) |
 | `city` | S | | Cidade informada no perfil |
 | `stance` | S | | Base do skatista: `regular` ou `goofy` |
 | `role` | S | | `user` (padrão) ou `admin` |
@@ -250,7 +250,7 @@ Log das operações de cada usuário (RF07), lido em "Meu histórico" (RF25).
 | --- | --- | --- | --- |
 | `user_id` | S | Partição | Usuário que fez a operação |
 | `sk` | S | Ordenação | `<epoch com 11 dígitos>#<uuid>`: a ordem da chave é a ordem cronológica |
-| `action` | S | | `track_created`, `rating_saved`, `event_deleted`, `interest_added` etc. |
+| `action` | S | | `account_created`, `login`, `track_created`, `rating_saved`, `track_moderated`, `event_deleted`, `interest_added` etc. |
 | `title` | S | | Nome da pista ou do evento |
 | `details` | S | | Resumo da operação |
 | `created_at` | N | | Data da operação |
@@ -267,7 +267,7 @@ Log das operações de cada usuário (RF07), lido em "Meu histórico" (RF25).
 | Cadastrar / editar / excluir pista | `POST` / `PUT` / `DELETE /tracks` | `PutItem` / `UpdateItem` / `DeleteItem` com condição de autoria |
 | Avaliar | `POST /tracks/{id}/ratings` | `GetItem` + `UpdateItem` condicional na lista `ratings` |
 | Enviar / remover foto | `/tracks/{id}/photos` | `PutObject` / `DeleteObject` no S3 + `UpdateItem` na lista `photos` |
-| Agenda | `GET /events` | `Scan` paginado em `events` + `BatchGetItem` em `users` (nome e foto dos interessados) |
+| Agenda | `GET /events` | `Scan` paginado em `events`; com login, `BatchGetItem` em `users` (nome e foto dos interessados) |
 | Interesse | `POST /events/{id}/interest` | `UpdateItem` em `interested_users` |
 | Histórico | `GET /users/history` | `Query` em `activities` (mais recentes primeiro, até 100) + `Scan` em `events` |
 | Lembretes | EventBridge (diário) | `Scan` em `events`, `GetItem` em `users`, `PutItem` condicional em `notifications` |
@@ -278,4 +278,4 @@ Log das operações de cada usuário (RF07), lido em "Meu histórico" (RF25).
 * **Autoria verificada no banco.** Edição e exclusão usam `ConditionExpression` com `created_by = :uid` (ou só existência, para admin), então a regra vale mesmo com duas requisições ao mesmo tempo.
 * **Limite de 400 KB por item.** Avaliações e fotos dentro da pista funcionam bem porque as fotos ficam no S3 e o item guarda só o caminho. Se uma pista passar de centenas de avaliações, o próximo passo é mover `ratings` para uma tabela própria, com a pista como chave de partição.
 * **Leituras por `Scan`.** O mapa, as pistas próximas e a agenda leem a tabela inteira. Para o volume atual (dezenas a centenas de itens) isso é simples e barato. Com milhares de pistas, as pistas próximas pediriam um índice geográfico (geohash) e a agenda um índice por data.
-* **Dados pessoais (RNF06).** Os e-mails dos usuários não aparecem nos logs. As fotos ficam em bucket privado, lidas só pelo CloudFront.
+* **Dados pessoais (RNF06).** Visitantes sem login veem só quantas pessoas têm interesse em um evento, não quem são. Os e-mails dos usuários não aparecem nos logs nem nas respostas públicas. As fotos ficam em bucket privado, lidas só pelo CloudFront.

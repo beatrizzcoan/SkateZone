@@ -1,3 +1,4 @@
+import uuid
 from decimal import Decimal
 import json
 import os
@@ -34,6 +35,31 @@ def _response(status: int, payload: dict) -> dict:
         "headers": HEADERS,
         "body": json.dumps(payload, default=_decimal_default)
     }
+
+ACTIVITY_TABLE = os.environ.get('ACTIVITY_TABLE', '')
+
+
+def _log_activity(user_id, action, title, details=''):
+    """RF07: grava a operação no histórico do usuário (tabela de atividades).
+
+    É best-effort: se o log falhar, a operação principal continua valendo.
+    """
+    if not ACTIVITY_TABLE or not user_id:
+        return
+    try:
+        now = int(time.time())
+        resource = boto3.resource('dynamodb', endpoint_url=os.environ.get('DYNAMODB_ENDPOINT') or None)
+        resource.Table(ACTIVITY_TABLE).put_item(Item={
+            'user_id': str(user_id),
+            'sk': f"{now:011d}#{uuid.uuid4()}",
+            'action': action,
+            'title': str(title or '')[:200],
+            'details': str(details or '')[:500],
+            'created_at': now,
+        })
+    except Exception as e:
+        print(f"Falha ao registrar atividade '{action}': {e}")
+
 
 def _auth_context(event) -> dict:
     """Contexto do Authorizer: REST API (SAM) usa requestContext.authorizer;
@@ -77,9 +103,13 @@ def lambda_handler(event, context):
             ReturnValues="ALL_NEW"
         )
 
+        track = response.get('Attributes', {})
+        _log_activity(admin_id, 'track_moderated', track.get('name') or track_id,
+                      "Aprovada" if approved else "Reprovada")
+
         return _response(200, {
             "message": "Status de moderação atualizado.",
-            "track": response.get('Attributes', {})
+            "track": track
         })
 
     except ClientError as err:
